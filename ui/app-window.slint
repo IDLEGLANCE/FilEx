@@ -14,7 +14,7 @@ import { ScrollView } from "std-widgets.slint";
 export { General, History, HistoryRow, ColorCoordinates, FormatGroup, FormatOption, DefaultFormatSetting, GlassRegion, GlassScene, Appearance, AppearanceOptions, ToolOptions, Metadata, MetadataField }
 
 export enum AppPage { convert, tools, history, settings }
-enum Notice { none, import-error, conversion-result }
+enum Notice { none, import-error, conversion-result, update-available }
 
 export component AppWindow inherits Window {
     title: "FilEx";
@@ -87,6 +87,14 @@ export component AppWindow inherits Window {
     private property <Notice> notice: Notice.none;
     out property <bool> notice-open: root.notice != Notice.none;
     out property <bool> import-notice-open: root.notice == Notice.import-error;
+    out property <bool> update-notice-open: root.notice == Notice.update-available;
+    in-out property <string> update-version;
+    in-out property <string> update-notes;
+    in-out property <bool> update-busy;
+    in-out property <int> update-progress;
+    in-out property <string> update-error;
+    callback install-update();
+    callback cancel-update();
     in property <[FormatGroup]> format-groups;
     in property <int> selected-count: 0;
     in property <int> ready-count: 0;
@@ -175,6 +183,15 @@ export component AppWindow inherits Window {
 
     public function open-import-notice() {
         root.notice = Notice.import-error;
+        notice-focus.focus();
+    }
+
+    public function close-update-notice() { root.dismiss-notice(); }
+
+    public function open-update-notice() {
+        root.update-error = "";
+        root.update-busy = false;
+        root.notice = Notice.update-available;
         notice-focus.focus();
     }
 
@@ -366,11 +383,15 @@ export component AppWindow inherits Window {
         enabled: root.notice-open;
         key-pressed(event) => {
             if event.text == Key.Escape || event.text == "\n" || event.text == " " {
-                root.dismiss-notice();
+                if root.update-notice-open && root.update-busy {
+                    root.cancel-update();
+                } else {
+                    root.dismiss-notice();
+                }
             }
             return accept;
         }
-        if root.notice-open : Rectangle {
+        if root.notice-open && !root.update-notice-open : Rectangle {
             Image {
                 source: root.notice-backdrop;
                 width: parent.width; height: parent.height;
@@ -383,7 +404,7 @@ export component AppWindow inherits Window {
                 width: min(root.import-notice-open ? 508px : 624px, parent.width - 40px);
                 height: root.import-notice-open ? 324px : 404px;
                 border-radius: 20px;
-                background: @linear-gradient(180deg, #303030, #232323 36%, #232323 68%, #2b2b2b);
+                background: @linear-gradient(161deg, #272727, #151515 65%, #252525);
                 drop-shadow-color: #000000a6;
                 drop-shadow-blur: 32px;
                 drop-shadow-offset-y: 13px;
@@ -401,10 +422,10 @@ export component AppWindow inherits Window {
                         Text {
                             text: root.import-notice-open ? "Files couldn’t be added" : root.conversion-result-title;
                             font-size: 23px; font-weight: 600;
-                            color: #f0f0f2; accessible-role: text;
+                            color: #f0f0f0; accessible-role: text;
                         }
                         if root.import-notice-open : Text {
-                            text: root.import-notice-details; color: #d7d7da; font-size: 14px;
+                            text: root.import-notice-details; color: #d0d0d0; font-size: 14px;
                             height: 78px; wrap: word-wrap; overflow: elide;
                         }
                         if !root.import-notice-open : ScrollView {
@@ -418,16 +439,16 @@ export component AppWindow inherits Window {
                                 height: self.preferred-height;
                                 text: root.conversion-result-details;
                                 wrap: char-wrap;
-                                color: #d7d7da; font-size: 15px;
+                                color: #d0d0d0; font-size: 15px;
                             }
                         }
                     }
                     if root.import-notice-open : VerticalLayout {
                         spacing: 4px;
                         vertical-stretch: 0;
-                        Text { text: "Supported input examples"; color: #eeeeef; font-size: 15px; font-weight: 600; }
+                        Text { text: "Supported input examples"; color: #eeeeee; font-size: 15px; font-weight: 600; }
                         Text {
-                            text: root.supported-file-examples; color: #bebec4; font-size: 14px;
+                            text: root.supported-file-examples; color: #b8b8b8; font-size: 14px;
                             wrap: word-wrap;
                         }
                     }
@@ -436,6 +457,74 @@ export component AppWindow inherits Window {
                         label: "OK"; show-glyph: false; subtle-glass: true;
                         height: 37px; horizontal-stretch: 1;
                         clicked => { root.dismiss-notice(); }
+                    }
+                }
+            }
+        }
+        if root.update-notice-open : Rectangle {
+            Image {
+                source: root.notice-backdrop;
+                width: parent.width; height: parent.height;
+                image-fit: fill;
+            }
+            Rectangle { background: #10101055; }
+            TouchArea {}
+            Rectangle {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                width: min(508px, parent.width - 40px); height: 340px;
+                border-radius: 20px;
+                background: @linear-gradient(161deg, #272727, #151515 65%, #252525);
+                drop-shadow-color: #000000a6;
+                drop-shadow-blur: 32px;
+                drop-shadow-offset-y: 13px;
+                Rectangle {
+                    border-radius: parent.border-radius;
+                    background: @linear-gradient(135deg, #ffffff25, #ffffff0f 24%, #ffffff00 55%);
+                    border-width: 1px;
+                    border-color: @linear-gradient(180deg, #ffffff82, #ffffff25 24%, #ffffff0a 70%, #ffffff0a);
+                }
+                VerticalLayout {
+                    padding: 22px; spacing: 10px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Update available"; font-size: 23px; font-weight: 600; color: #f0f0f0; accessible-role: text; }
+                        Text {
+                            text: root.update-error != "" ? root.update-error
+                                : "FilEx \{root.update-version} is ready. You are using \{General.version}.";
+                            color: #d0d0d0; font-size: 14px; wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 4px; vertical-stretch: 1;
+                        Text { text: "What’s new"; color: #eeeeee; font-size: 15px; font-weight: 600; }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                            content-width: self.width;
+                            content-height: update-copy.height;
+                            update-copy := Text {
+                                x: 0px; y: 0px; width: parent.width - 15px; height: self.preferred-height;
+                                text: root.update-notes; wrap: word-wrap; color: #b8b8b8; font-size: 14px;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        GlassButton {
+                            label: root.update-busy ? "Cancel" : "Later"; show-glyph: false; subtle-glass: true;
+                            height: 37px; horizontal-stretch: 1;
+                            clicked => {
+                                if root.update-busy { root.cancel-update(); } else { root.dismiss-notice(); }
+                            }
+                        }
+                        GlassButton {
+                            label: root.update-busy ? (root.update-progress >= 100 ? "Installing…" : "Downloading \{root.update-progress}%")
+                                : "Update";
+                            show-glyph: false; primary: true; busy: root.update-busy; progress: root.update-progress;
+                            height: 37px; horizontal-stretch: 1;
+                            enabled: !root.update-busy;
+                            clicked => { root.install-update(); }
+                        }
                     }
                 }
             }

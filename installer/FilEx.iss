@@ -52,8 +52,15 @@ Type: filesandordirs; Name: "{app}"
 
 [Run]
 Filename: "{app}\FilEx.exe"; Description: "Start FilEx"; Flags: nowait postinstall skipifsilent
+; An update started from inside FilEx passes /RESTARTFILEX=1 and gets FilEx back afterwards.
+Filename: "{app}\FilEx.exe"; Flags: nowait; Check: RestartAfterUpdate
 
 [Code]
+function RestartAfterUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:RESTARTFILEX|0}') = '1';
+end;
+
 procedure StopFilEx;
 var
   Code: Integer;

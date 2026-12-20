@@ -2,7 +2,7 @@
 
 use crate::settings::{self, SharedSettings, Settings, StartupPage, WindowPlacement};
 use crate::shell::{self, Event};
-use crate::{AppPage, AppWindow, General, history_ui, show_message, update};
+use crate::{AppPage, AppWindow, General, capture_notice_backdrop, history_ui, show_message, update};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, PhysicalPosition, PhysicalSize};
 use std::cell::RefCell;
@@ -215,6 +215,8 @@ fn check_for_updates(ui: &AppWindow, release: &Arc<Mutex<Option<String>>>, manua
                 Ok(Some(found)) => {
                     general.set_update_status(format!("Version {} is available", found.version).into());
                     general.set_update_found(true);
+                    *PENDING_ASSET.lock().expect("update lock poisoned") = found.asset.clone();
+                    show_update_dialog(&ui, &found.version, &found.notes);
                     *release.lock().expect("release lock poisoned") = Some(found.url);
                 }
                 Ok(None) => general.set_update_status(
@@ -258,6 +260,20 @@ fn open_data_folder(ui: &AppWindow) {
     }
 }
 
+static PENDING_ASSET: Mutex<Option<update::Asset>> = Mutex::new(None);
+static UPDATE_CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Opens the update dialog unless another dialog is open or the window sits in the tray.
+fn show_update_dialog(ui: &AppWindow, version: &str, notes: &str) {
+    if ui.get_notice_open() || ui.get_hidden_to_tray() {
+        return;
+    }
+    capture_notice_backdrop(ui);
+    ui.set_update_version(version.into());
+    ui.set_update_notes(notes.into());
+    ui.invoke_open_update_notice();
+}
+
 fn open_link(ui: &AppWindow, url: &str) {
     if let Err(error) = history_ui::open(std::path::Path::new(url)) {
         show_message(ui, "Could not open the link", &error.to_string(), true);
@@ -271,6 +287,7 @@ pub fn connect(ui: &AppWindow, state: &SharedSettings, tray_start: bool) -> bool
     let general = ui.global::<General>();
     general.set_version(env!("CARGO_PKG_VERSION").into());
     general.set_repository_available(update::repository_url().is_some());
+    update::clean_up();
     general.set_update_status(
         if update::repository_url().is_some() {
             "Not checked yet"
@@ -415,6 +432,57 @@ pub fn connect(ui: &AppWindow, state: &SharedSettings, tray_start: bool) -> bool
             None => check_for_updates(&ui, &found, true),
         }
     });
+    let weak = ui.as_weak();
+    let found = Arc::clone(&release);
+    ui.on_install_update(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let asset = PENDING_ASSET.lock().expect("update lock poisoned").clone();
+        let Some(asset) = asset else {
+            // No setup with a checksum in the release: send the user to the release page.
+            let url = found.lock().expect("release lock poisoned").clone();
+            if let Some(url) = url.or_else(|| update::repository_url().map(|url| format!("{url}/releases"))) {
+                open_link(&ui, &url);
+            }
+            ui.invoke_close_update_notice();
+            return;
+        };
+        if ui.get_update_busy() {
+            return;
+        }
+        ui.set_update_error("".into());
+        ui.set_update_progress(0);
+        ui.set_update_busy(true);
+        UPDATE_CANCEL.store(false, std::sync::atomic::Ordering::Relaxed);
+        let weak = ui.as_weak();
+        let spawned = std::thread::Builder::new().name("update-install".into()).spawn(move || {
+            let report = weak.clone();
+            let result = update::download(&asset, &UPDATE_CANCEL, |percent| {
+                let _ = report.upgrade_in_event_loop(move |ui| ui.set_update_progress(i32::from(percent)));
+            });
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                let result = result.and_then(|setup| update::install(&setup));
+                match result {
+                    // The setup closes FilEx itself; leaving now frees the files it replaces.
+                    Ok(()) => {
+                        let _ = slint::quit_event_loop();
+                    }
+                    Err(error) => {
+                        ui.set_update_busy(false);
+                        if error != "Cancelled" {
+                            ui.set_update_error(error.into());
+                        }
+                    }
+                }
+            });
+        });
+        if spawned.is_err() {
+            ui.set_update_busy(false);
+            ui.set_update_error("Could not start the update.".into());
+        }
+    });
+    ui.on_cancel_update(|| UPDATE_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed));
     let weak = ui.as_weak();
     general.on_open_licenses(move || {
         if let Some(ui) = weak.upgrade() {
