@@ -243,7 +243,7 @@ export component AppWindow inherits Window {
             opacity: 0.2 + 0.8 * clamp(root.page-progress, 0, 1);
             if root.active-page == AppPage.convert : ConvertPage {
                 scale: root.s;
-                empty-intake-top: root.intake-top;
+                empty-intake-top: -5px;
                 dropdown-window-size: {width: root.width, height: root.height};
                 files: root.files;
                 dialog-open: root.dialog-open;
