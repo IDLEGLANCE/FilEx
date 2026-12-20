@@ -25,7 +25,14 @@ OutputDir={#Project}
 OutputBaseFilename=FilEx-Setup
 Compression=lzma2/ultra64
 SolidCompression=yes
-WizardStyle=modern
+; Forced dark appearance with the FilEx background. The logo sits in the top right of the inner
+; pages and on a gradient panel on the last page.
+WizardStyle=modern dark
+WizardBackColor=#151515
+WizardImageBackColor=#151515
+WizardSmallImageBackColor=#151515
+WizardImageFile={#Project}\installer\wizard-side-164.png,{#Project}\installer\wizard-side-192.png,{#Project}\installer\wizard-side-246.png,{#Project}\installer\wizard-side-328.png
+WizardSmallImageFile={#Project}\installer\wizard-logo-55.png,{#Project}\installer\wizard-logo-69.png,{#Project}\installer\wizard-logo-83.png,{#Project}\installer\wizard-logo-110.png
 CloseApplications=no
 VersionInfoVersion={#Version}
 VersionInfoDescription=FilEx Setup
