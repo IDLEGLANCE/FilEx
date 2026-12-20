@@ -1191,7 +1191,7 @@ dependencies = [
 
 [[package]]
 name = "filex"
-version = "26.12.2"
+version = "26.12.2-1"
 dependencies = [
  "async-channel",
  "cc",

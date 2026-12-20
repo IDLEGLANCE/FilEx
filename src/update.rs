@@ -271,6 +271,10 @@ mod tests {
         assert!(!is_newer("0.1.0", "0.1.0"));
         assert!(!is_newer("v0.0.9", "0.1.0"));
         assert!(!is_newer("nightly", "0.1.0"));
+        // A build number: 26.12.2-1 is the same release as 26.12.2.1, and newer than 26.12.2.
+        assert!(is_newer("26.12.2.1", "26.12.2"));
+        assert!(!is_newer("26.12.2.1", "26.12.2-1"));
+        assert!(is_newer("26.12.3", "26.12.2-1"));
     }
 
     #[test]

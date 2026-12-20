@@ -2,7 +2,7 @@
 
 <img src="docs/header.png" alt="FilEx: convert, compress and clean your files. Offline, on your PC." width="100%">
 
-[![Version](https://img.shields.io/badge/version-26.12.2-333333?labelColor=ffffff)](../../releases)
+[![Version](https://img.shields.io/badge/version-26.12.2.1-333333?labelColor=ffffff)](../../releases)
 [![Plattform](https://img.shields.io/badge/plattform-Windows%2010%20%7C%2011-333333?labelColor=ffffff)](#install)
 [![Made with Rust](https://img.shields.io/badge/made%20with-Rust-333333?labelColor=ffffff)](https://www.rust-lang.org)
 [![UI Slint](https://img.shields.io/badge/ui-Slint-333333?labelColor=ffffff)](https://slint.dev)

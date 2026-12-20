@@ -14,7 +14,10 @@ $compiler = @(
 ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $compiler) { throw 'Inno Setup was not found. Install it from https://jrsoftware.org/inno-setup' }
 
-$version = [regex]::Match((Get-Content -LiteralPath (Join-Path $project 'Cargo.toml') -Raw), '(?m)^version = "(\d+\.\d+\.\d+)"').Groups[1].Value
+# Cargo versions look like 26.12.2 or 26.12.2-1; the setup shows the second as 26.12.2.1.
+$match = [regex]::Match((Get-Content -LiteralPath (Join-Path $project 'Cargo.toml') -Raw), '(?m)^version = "(\d+\.\d+\.\d+)(?:-(\d+))?"')
+$version = $match.Groups[1].Value
+if ($version -and $match.Groups[2].Success) { $version = "$version.$($match.Groups[2].Value)" }
 if (-not $version) { throw 'The FilEx version could not be read from Cargo.toml.' }
 
 if (-not $SkipBuild) { & (Join-Path $PSScriptRoot 'Build-Release.ps1') | Out-Host }

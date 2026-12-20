@@ -1,6 +1,6 @@
 [package]
 name = "filex"
-version = "26.12.2"
+version = "26.12.2-1"
 license = "GPL-3.0-or-later"
 edition = "2024"
 description = "FilEx offline file converter"

@@ -195,6 +195,11 @@ fn load_tool_versions(ui: &AppWindow) {
     });
 }
 
+/// The version as users see it: a build number such as 26.12.2-1 is shown as 26.12.2.1.
+fn display_version() -> String {
+    env!("CARGO_PKG_VERSION").replace('-', ".")
+}
+
 fn check_for_updates(ui: &AppWindow, release: &Arc<Mutex<Option<String>>>, manual: bool) {
     let general = ui.global::<General>();
     if general.get_update_checking() {
@@ -220,7 +225,7 @@ fn check_for_updates(ui: &AppWindow, release: &Arc<Mutex<Option<String>>>, manua
                     *release.lock().expect("release lock poisoned") = Some(found.url);
                 }
                 Ok(None) => general.set_update_status(
-                    format!("You are up to date (version {})", env!("CARGO_PKG_VERSION")).into(),
+                    format!("You are up to date (version {})", display_version()).into(),
                 ),
                 Err(error) if manual => general.set_update_status(error.into()),
                 Err(_) => general.set_update_status("The last automatic check did not finish".into()),
@@ -239,7 +244,7 @@ fn open_licenses(ui: &AppWindow) {
     };
     let text = format!(
         "FilEx {}\n\nFFmpeg and ExifTool come with their own license files in the tools folder next to FilEx.exe.\n\n{}",
-        env!("CARGO_PKG_VERSION"),
+        display_version(),
         include_str!("../licenses/THIRDPARTY.md"),
     );
     let path = directory.join("Open-source-licenses.txt");
@@ -285,7 +290,7 @@ pub fn connect(ui: &AppWindow, state: &SharedSettings, tray_start: bool) -> bool
     CONTEXT.with(|context| *context.borrow_mut() = Some((ui.as_weak(), Rc::clone(state))));
     let prefs = state.borrow().clone();
     let general = ui.global::<General>();
-    general.set_version(env!("CARGO_PKG_VERSION").into());
+    general.set_version(display_version().into());
     general.set_repository_available(update::repository_url().is_some());
     update::clean_up();
     general.set_update_status(
