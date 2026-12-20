@@ -1,0 +1,119 @@
+import { GlassButton } from "components.slint";
+import { GlassSurface } from "glass-palette.slint";
+import { Appearance } from "appearance-model.slint";
+import { DropdownWindowSize } from "dropdown-popup.slint";
+import { FormatGroup } from "format-picker.slint";
+import { FileIntake, FileItem } from "file-intake.slint";
+
+// Page coordinates are local to the area beneath the shared navigation.
+export component ConvertPage inherits Rectangle {
+    in property <float> scale: 1;
+    in property <length> empty-intake-top;
+    in property <DropdownWindowSize> dropdown-window-size;
+    in property <[FileItem]> files;
+    in property <bool> dialog-open;
+    in property <bool> drag-hover;
+    in property <bool> checking;
+    in property <[FormatGroup]> format-groups;
+    in property <int> selected-count;
+    in property <int> ready-count;
+    in property <bool> converting;
+    in property <bool> cancelling;
+    in property <int> conversion-progress;
+    in property <string> conversion-result-label;
+    callback convert-files();
+    callback choose-group-format(int, string);
+    callback choose-file-format(int, string);
+    callback show-conversion-result();
+    callback browse-files();
+    pure callback can-drop-files(data-transfer) -> bool;
+    callback files-dropped(data-transfer);
+    callback remove-file(int);
+    callback clear-files();
+    private property <float> s: root.scale;
+    private property <bool> has-files: root.selected-count > 0;
+    private property <bool> picking-enabled: !root.checking && !root.converting && !root.dialog-open;
+    private property <length> result-space: root.conversion-result-label == "" ? 0px : 39px;
+    private property <length> content-height: root.height - root.result-space;
+    private property <length> footer-height: 66px;
+    private property <length> footer-top: root.content-height - root.footer-height;
+    // Interpolate both edges so the panel can move into the list layout.
+    private property <float> list-progress: root.has-files ? 1 : 0;
+    private property <length> list-top: max(-5px, root.empty-intake-top * (1 - root.list-progress));
+    private property <length> list-bottom: root.content-height * (1 - root.list-progress)
+        + (root.footer-top - 14px) * root.list-progress;
+    animate list-progress { duration: 445ms; easing: spring(0.52); enabled: Appearance.motion-enabled; }
+
+    private property <float> footer-progress: root.has-files ? 1 : 0;
+    animate footer-progress {
+        duration: root.has-files ? 480ms : 200ms;
+        delay: root.has-files ? 45ms : 0ms;
+        easing: root.has-files ? spring(0.48) : ease-out;
+        enabled: Appearance.motion-enabled;
+    }
+    private property <float> footer-opacity: root.has-files ? 1 : 0;
+    animate footer-opacity {
+        duration: root.has-files ? 200ms : 135ms;
+        delay: root.has-files ? 65ms : 0ms;
+        easing: ease-out;
+        enabled: Appearance.motion-enabled;
+    }
+
+    FileIntake {
+        x: 0px; y: root.list-top;
+        width: parent.width; height: root.list-bottom - self.y;
+        scale: root.s;
+        files: root.files;
+        selected-count: root.selected-count;
+        dropdown-window-size: root.dropdown-window-size;
+        menu-bottom-limit: root.absolute-position.y + root.height;
+        format-groups: root.format-groups;
+        picking-enabled: root.picking-enabled;
+        dialog-open: root.dialog-open || root.converting;
+        drag-hover: root.drag-hover;
+        checking: root.checking;
+        browse-files => { root.browse-files(); }
+        can-drop-files(data) => { return root.can-drop-files(data); }
+        files-dropped(data) => { root.files-dropped(data); }
+        remove-file(index) => { root.remove-file(index); }
+        clear-files => { root.clear-files(); }
+        choose-group-format(group, id) => { root.choose-group-format(group, id); }
+        choose-file-format(file, id) => { root.choose-file-format(file, id); }
+    }
+
+    conversion-controls := Rectangle {
+        x: 0px;
+        y: root.footer-top + 30px * (1 - root.footer-progress);
+        width: parent.width; height: root.footer-height;
+        visible: root.footer-opacity > 0;
+        opacity: root.footer-opacity;
+        border-radius: 22px * root.s;
+        GlassSurface { border-radius: parent.border-radius; bend: 11; }
+
+        GlassButton {
+            x: 12px; y: parent.height - self.height - 10px;
+            width: parent.width - 24px; height: 46px;
+            label: root.cancelling ? "Stopping…" : root.converting ? "Cancel · \{root.conversion-progress}%"
+                : root.ready-count > 1 ? "Convert \{root.ready-count} files" : "Convert";
+            glyph: @image-url("assets/convert.svg");
+            primary: true; scale: root.s;
+            busy: root.converting; progress: root.conversion-progress;
+            text-size: (root.converting ? 17px : 20px) * root.s;
+            enabled: root.converting ? !root.cancelling
+                : root.ready-count > 0 && root.picking-enabled && root.footer-opacity >= 0.90;
+            accessible-label: root.converting ? "Cancel conversion, \{root.conversion-progress}%" : "Convert selected files";
+            clicked => { root.convert-files(); }
+        }
+    }
+
+    if root.conversion-result-label != "" : GlassButton {
+        x: (parent.width - self.width) / 2;
+        y: (root.has-files ? root.content-height : root.list-bottom) + 5px;
+        width: 290px * root.s; height: 34px;
+        scale: root.s;
+        label: root.conversion-result-label;
+        show-glyph: false;
+        quiet: true;
+        clicked => { root.show-conversion-result(); }
+    }
+}

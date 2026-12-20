@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="880" viewBox="0 0 1280 880">
+  <defs>
+    <linearGradient id="base" x2=".8" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#0a1123"/><stop offset=".58" stop-color="#080b1b"/><stop offset="1" stop-color="#111737"/>
+    </linearGradient>
+    <radialGradient id="blue" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(0 540) rotate(-23) scale(920 530)">
+      <stop stop-color="#23458d"/><stop offset=".48" stop-color="#0c2054"/><stop offset="1" stop-color="#0d1641" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="245" y1="-66" x2="1140" y2="540">
+      <stop stop-color="#111e47"/><stop offset=".42" stop-color="#2b48a3"/><stop offset=".62" stop-color="#6674ca"/><stop offset=".76" stop-color="#303d89"/><stop offset="1" stop-color="#141a48"/>
+    </linearGradient>
+    <linearGradient id="lip" gradientUnits="userSpaceOnUse" x1="340" y1="0" x2="1240" y2="375">
+      <stop stop-color="#617cdd" stop-opacity="0"/><stop offset=".46" stop-color="#a6b9ff" stop-opacity=".86"/><stop offset=".69" stop-color="#c6b7ff" stop-opacity=".75"/><stop offset="1" stop-color="#8396eb" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="78" y1="725" x2="1278" y2="385">
+      <stop stop-color="#162854"/><stop offset=".24" stop-color="#4166b4"/><stop offset=".48" stop-color="#24396f"/><stop offset=".78" stop-color="#393877"/><stop offset="1" stop-color="#50468c"/>
+    </linearGradient>
+    <linearGradient id="wave-edge" gradientUnits="userSpaceOnUse" x1="50" y1="570" x2="1280" y2="470">
+      <stop stop-color="#8fbaff" stop-opacity="0"/><stop offset=".23" stop-color="#8fbaff" stop-opacity=".7"/><stop offset=".55" stop-color="#6587eb" stop-opacity=".23"/><stop offset=".86" stop-color="#b3a5ff" stop-opacity=".5"/><stop offset="1" stop-color="#9083ee" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="vignette" gradientUnits="userSpaceOnUse" cx="640" cy="372" r="900">
+      <stop offset=".38" stop-color="#040611" stop-opacity="0"/><stop offset="1" stop-color="#040611" stop-opacity=".67"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#base)" d="M0 0h1280v880H0z"/>
+  <path fill="url(#blue)" d="M0 0h1280v880H0z"/>
+  <path fill="url(#fold)" d="M401-30c46 71 124 120 231 151 164 48 204 123 310 176 104 53 239 22 357 121V-30Z"/>
+  <path fill="none" stroke="url(#lip)" stroke-width="2.5" d="M401-30c46 71 124 120 231 151 164 48 204 123 310 176 104 53 239 22 357 121"/>
+  <path fill="url(#wave)" d="M-24 638C121 511 284 531 456 608c187 85 310 96 455-15 135-103 249-185 389-161v466H-24Z"/>
+  <path fill="none" stroke="url(#wave-edge)" stroke-width="2" d="M-24 638C121 511 284 531 456 608c187 85 310 96 455-15 135-103 249-185 389-161"/>
+  <path fill="#080c20" fill-opacity=".64" d="M-24 766C199 626 327 728 535 756c289 40 410-212 765-233v375H-24Z"/>
+  <path fill="url(#vignette)" d="M0 0h1280v880H0z"/>
+</svg>

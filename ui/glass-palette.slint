@@ -1,0 +1,91 @@
+import { Appearance } from "appearance-model.slint";
+
+export struct GlassRegion {
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    radius: float,
+    bend: float,
+    haze: float,
+    clip-optics: bool,
+}
+
+export global GlassScene {
+    in-out property <image> chrome-image;
+    in-out property <int> chrome-revision: 0;
+    in-out property <bool> chrome-ready: false;
+    in-out property <bool> window-occluded: false;
+    in-out property <length> viewport-width;
+    in-out property <length> viewport-height;
+    pure callback sample-chrome(GlassRegion, float, float, int) -> image;
+    callback render-chrome(float, float, bool);
+}
+
+export global GlassPalette {
+    out property <brush> panel: #151515a0;
+    out property <color> flat-panel: #202020;
+    out property <brush> lens: @linear-gradient(169deg, #666666a6, #353535b8 60%, #535353ab);
+    out property <brush> rim: @linear-gradient(150deg, #ededed68 0%, #d0d0d038 25%, #c8c8c818 54%, #e0e0e03d 86%, #ececec60 100%);
+    out property <brush> lens-rim: @linear-gradient(152deg, #f3f3f38c 0%, #e0e0e050 25%, #e0e0e02c 54%, #d8d8d850 85%, #ededed7e 100%);
+    out property <color> keyboard-rim: #c1c1c1;
+    out property <brush> menu: @linear-gradient(161deg, #272727ea, #151515f1 65%, #252525e8);
+    out property <brush> toggle-track-off: @linear-gradient(180deg, #303030, #262626);
+    out property <brush> toggle-track-on: @linear-gradient(180deg, #858585, #5c5c5c);
+    out property <brush> toggle-grip: @linear-gradient(180deg, #ffffff, #eeeeee 55%, #d2d2d2);
+
+    out property <color> dropdown-hover: Appearance.glass-enabled ? #ffffff22 : #343434;
+    out property <brush> dropdown-selected: @linear-gradient(167deg, #ffffff39 0%, #ffffff23 35%, #ffffff20 65%, #ffffff31 100%);
+    out property <brush> dropdown-selected-edge: @linear-gradient(105deg, #ffffff19 0%, #ffffff54 26%, #ffffff1a 65%, #ffffff36 100%);
+}
+
+export component GlassSurface inherits Rectangle {
+    in property <brush> tint: GlassPalette.panel;
+    in property <brush> rim: GlassPalette.rim;
+    in property <brush> flat-fill: GlassPalette.flat-panel;
+    in property <brush> flat-rim: #393939;
+    in property <float> bend: 16;
+    in property <float> haze: 0.56;
+    in property <float> highlight: 0;
+    in property <float> focus-x: 0.5;
+    in property <float> backdrop-opacity: 0.93;
+    in property <bool> clip-optics: false;
+
+    private property <GlassRegion> optical-region: {
+        x: root.absolute-position.x / 1px, y: root.absolute-position.y / 1px,
+        width: root.width / 1px, height: root.height / 1px,
+        radius: root.border-radius / 1px, bend: root.bend, haze: root.haze,
+        clip-optics: root.clip-optics,
+    };
+
+    if Appearance.glass-enabled && GlassScene.chrome-ready && root.backdrop-opacity > 0
+        && root.width > 0px && root.height > 0px : Rectangle {
+        border-radius: root.border-radius;
+        clip: root.clip-optics;
+        Image {
+            width: parent.width; height: parent.height;
+            image-fit: fill;
+            opacity: root.backdrop-opacity;
+            source: GlassScene.sample-chrome(root.optical-region, GlassScene.viewport-width / 1px, GlassScene.viewport-height / 1px, GlassScene.chrome-revision);
+        }
+
+    }
+
+    Rectangle {
+        border-radius: root.border-radius;
+        background: Appearance.glass-enabled ? root.tint : root.flat-fill;
+        border-width: 1px;
+        border-color: Appearance.glass-enabled ? root.rim : root.flat-rim;
+    }
+
+    if Appearance.glass-enabled && root.highlight > 0 : Rectangle {
+        border-radius: root.border-radius;
+        clip: true;
+        Rectangle {
+            x: (parent.width - self.width) * root.focus-x; y: -self.height / 3;
+            width: parent.width * 0.66; height: parent.height * 0.84;
+            opacity: root.highlight;
+            background: @radial-gradient(ellipse, #f5f5f590 0%, #e4e4e434 36%, #e4e4e400 83%);
+        }
+    }
+}

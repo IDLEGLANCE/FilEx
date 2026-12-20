@@ -1,0 +1,364 @@
+import { Appearance } from "appearance-model.slint";
+import { GlassButton } from "components.slint";
+import { FileIntake } from "file-intake.slint";
+import { GlassPalette, GlassSurface } from "glass-palette.slint";
+import { InteractionOutline } from "interaction-outline.slint";
+import { MetadataCard } from "metadata-card.slint";
+import { CategoryBar } from "settings-controls.slint";
+import { LineEdit } from "std-widgets.slint";
+
+import { ToolOptions } from "compression-tools.slint";
+import { DropdownWindowSize } from "dropdown-popup.slint";
+
+component PreviewPane inherits Rectangle {
+    in property <image> picture;
+    in property <image> optical-overlay;
+    in property <image> blurred;
+    in property <image> transparency-grid;
+    in property <float> blur-opacity;
+    in property <float> zoom;
+    in property <float> pan-x;
+    in property <float> pan-y;
+    in property <string> label;
+    in property <bool> animated;
+    in property <bool> playback-paused;
+    callback view-changed(float, float, float);
+    callback toggle-playback();
+    private property <float> fit: min(root.width / 1px / max(1, root.picture.width),
+        root.height / 1px / max(1, root.picture.height));
+    private property <float> held-x: 0.5;
+    private property <float> held-y: 0.5;
+    private property <bool> dragged: false;
+
+    border-radius: 12px;
+    border-width: 1px; border-color: #ffffff2a;
+    background: #101010;
+    clip: true;
+    forward-focus: playback-focus;
+    if root.animated : Rectangle {
+        accessible-role: button;
+        accessible-label: root.label + (root.playback-paused ? " · Play animation" : " · Pause animation");
+        accessible-action-default => { root.toggle-playback(); }
+    }
+    playback-focus := FocusScope {
+        enabled: root.animated;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.toggle-playback();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    if root.transparency-grid.width > 0 : Image {
+        source: root.transparency-grid;
+        x: media.x; y: media.y; width: media.width; height: media.height;
+        horizontal-tiling: repeat; vertical-tiling: repeat;
+    }
+    media := Image {
+        source: root.picture;
+        accessible-label: root.label;
+        width: max(1px, root.picture.width * root.fit * root.zoom * 1px);
+        height: max(1px, root.picture.height * root.fit * root.zoom * 1px);
+        x: self.width <= root.width ? (root.width - self.width) / 2
+            : clamp(root.width / 2 - self.width * root.pan-x, root.width - self.width, 0px);
+        y: self.height <= root.height ? (root.height - self.height) / 2
+            : clamp(root.height / 2 - self.height * root.pan-y, root.height - self.height, 0px);
+        image-fit: fill;
+    }
+    if root.blurred.width > 0 && root.blur-opacity > 0 : Image {
+        x: media.x; y: media.y; width: media.width; height: media.height;
+        source: root.blurred; image-fit: fill; opacity: root.blur-opacity;
+    }
+    if root.optical-overlay.width > 0 : Image {
+        x: media.x; y: media.y; width: media.width; height: media.height;
+        source: root.optical-overlay; image-fit: fill;
+    }
+    TouchArea {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        enabled: root.picture.width > 0;
+        mouse-cursor: root.zoom > 1 ? move : root.animated ? pointer : default;
+        scroll-event(event) => {
+            if event.delta-y == 0px { return reject; }
+            let next = clamp(root.zoom * (event.delta-y > 0px ? 1.18 : 1 / 1.18), 1, 6);
+            let factor = next / root.zoom;
+            let x = (self.mouse-x - media.x + (root.width / 2 - self.mouse-x) / factor) / media.width;
+            let y = (self.mouse-y - media.y + (root.height / 2 - self.mouse-y) / factor) / media.height;
+            root.view-changed(next, x, y);
+            return accept;
+        }
+        pointer-event(event) => {
+            if event.kind == down && event.button == left {
+                root.dragged = false;
+                root.held-x = (root.width / 2 - media.x) / media.width;
+                root.held-y = (root.height / 2 - media.y) / media.height;
+            }
+        }
+        moved => {
+            if self.pressed && max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) >= 4px {
+                root.dragged = true;
+            }
+            if self.pressed && root.zoom > 1 && (!root.animated || root.dragged) {
+                root.view-changed(root.zoom,
+                    root.held-x - (self.mouse-x - self.pressed-x) / media.width,
+                    root.held-y - (self.mouse-y - self.pressed-y) / media.height);
+            }
+        }
+        clicked => {
+            if root.animated && !root.dragged && self.mouse-x >= media.x && self.mouse-x < media.x + media.width
+                && self.mouse-y >= media.y && self.mouse-y < media.y + media.height {
+                playback-focus.focus();
+                root.toggle-playback();
+            }
+        }
+    }
+}
+
+export component CompressionPage inherits Rectangle {
+    in property <float> scale: 1;
+    in property <length> intake-top;
+    in-out property <int> section;
+    in-out property <int> quality: 100;
+    in-out property <float> zoom: 1;
+    in-out property <float> pan-x: 0.5;
+    in-out property <float> pan-y: 0.5;
+    in property <bool> dialog-open;
+    in property <bool> drag-hover;
+    in property <bool> loading;
+    in property <bool> busy;
+    in property <bool> saving;
+    in property <bool> has-source;
+    in property <bool> has-result;
+    in property <bool> is-animated;
+    in property <bool> playback-paused;
+    in property <int> result-quality;
+    in property <bool> edits-current;
+    in property <ToolOptions> tool-options;
+    in property <DropdownWindowSize> dropdown-window-size;
+    in property <image> original;
+    in property <image> result;
+    in property <image> transparency-grid;
+    in property <bool> result-has-cutout;
+    in property <string> file-name;
+    in property <string> source-size;
+    in property <string> result-size;
+    in property <string> size-difference;
+    in property <string> message;
+    callback browse();
+    callback remove-file();
+    callback open-link(string);
+    callback preview();
+    callback adjust();
+    callback save-copy();
+    callback toggle-playback();
+    callback open-image-tools();
+    pure callback can-drop(data-transfer) -> bool;
+    callback drop(data-transfer);
+    pure callback wave(image, float) -> image;
+    pure callback soften(image) -> image;
+
+    private property <bool> can-pick: !root.loading && !root.busy && !root.saving && !root.dialog-open;
+    private property <bool> can-save: root.has-result && root.edits-current && root.quality == root.result-quality;
+    private property <float> opened: root.has-source ? 1 : 0;
+    private property <float> split: root.has-result ? 1 : 0;
+    private property <float> phase: 0;
+    private property <bool> link-open: false;
+    private property <float> blur-opacity: root.busy && !root.has-result
+        && Appearance.motion-enabled && Appearance.glass-enabled ? 1 : 0;
+    private property <length> intake-bottom: root.height - 21px * root.opened
+        - (root.message == "" ? 0px : 30px * (1 - clamp(root.opened, 0, 1)));
+    animate opened, split { duration: 445ms; easing: spring(0.52); enabled: Appearance.motion-enabled; }
+    animate blur-opacity { duration: 245ms; easing: ease-in-out; enabled: Appearance.motion-enabled; }
+    changed busy => { root.phase = 0; }
+    Timer {
+        interval: 25ms;
+        running: root.busy && root.section == 0 && Appearance.motion-enabled && Appearance.glass-enabled;
+        triggered => { root.phase = mod(root.phase + (root.has-result ? 0.017 : 0.027), 1); }
+    }
+
+    function update-view(zoom: float, x: float, y: float) {
+        root.zoom = zoom;
+        root.pan-x = zoom <= 1 ? 0.5 : clamp(x, 0, 1);
+        root.pan-y = zoom <= 1 ? 0.5 : clamp(y, 0, 1);
+    }
+
+    categories := CategoryBar {
+        x: 0px; y: 0px; width: root.width;
+        height: root.intake-top - 11px;
+        titles: ["Compress", "Remove metadata"]; active: root.section; scale: root.scale;
+        chosen(index) => { root.section = index; }
+    }
+
+    if root.section == 1 : MetadataCard {
+        x: 0px; y: root.intake-top; width: root.width; height: root.height - self.y;
+        scale: root.scale;
+        drag-hover: root.drag-hover;
+        dialog-open: root.dialog-open;
+    }
+
+    if root.section == 0 : FileIntake {
+        x: 0px; y: root.intake-top; width: root.width;
+        height: root.intake-bottom - self.y;
+        scale: root.scale;
+        prompt-title: "Drag & Drop an Image or Link";
+        preview-open: root.has-source;
+        drag-hover: root.drag-hover;
+        checking: root.loading;
+        block-intake: !root.can-pick;
+        dialog-open: root.dialog-open;
+        picking-enabled: root.can-pick;
+        browse-files => { root.browse(); }
+        can-drop-files(data) => { return root.can-drop(data); }
+        files-dropped(data) => { root.drop(data); }
+    }
+
+    if root.section == 0 && root.has-source : Rectangle {
+        x: 0px; y: root.intake-top; width: root.width;
+        height: root.intake-bottom - self.y;
+        opacity: clamp(root.opened, 0, 1);
+        Text {
+            x: 13px; y: 0px; width: change-file.x - self.x - 10px; height: 40px;
+            text: root.file-name; color: #e6e6e6; font-size: 15px; font-weight: 600;
+            vertical-alignment: center; overflow: elide;
+        }
+        change-file := GlassButton {
+            x: remove-file.x - self.width - 7px; y: 6px; width: 101px; height: 29px;
+            scale: root.scale; label: "Change file"; show-glyph: false; dark-control: true;
+            text-size: 13px; side-padding: 7px; enabled: root.has-source && root.can-pick;
+            clicked => { root.browse(); }
+        }
+        remove-file := GlassButton {
+            x: parent.width - self.width - 12px; y: change-file.y; width: 96px; height: change-file.height;
+            scale: root.scale; label: "Remove file"; show-glyph: false; dark-control: true;
+            text-size: 13px; side-padding: 7px; enabled: root.has-source && root.can-pick;
+            clicked => { root.remove-file(); }
+        }
+        Text {
+            x: 13px; y: 39px; width: image-area.left-width - 8px; height: 21px;
+            text: "Original · " + root.source-size + (root.is-animated && root.playback-paused ? " · Paused" : "");
+            color: #d3d3d3; font-size: 13px; overflow: elide;
+        }
+        if root.has-result : Text {
+            x: image-area.x + image-area.width - image-area.right-width - 1px; y: 39px;
+            width: image-area.right-width; height: 21px;
+            text: root.busy ? "Updating preview…" : "Preview · " + root.result-size + " · " + root.size-difference;
+            color: #d3d3d3; font-size: 13px; overflow: elide;
+            opacity: clamp(root.split, 0, 1);
+        }
+        if root.busy && !root.has-result : Text {
+            x: parent.width / 2; y: 39px; width: parent.width / 2 - 15px; height: 21px;
+            text: "Calculating preview…"; color: #d3d3d3; font-size: 13px;
+            horizontal-alignment: right;
+        }
+        image-area := Rectangle {
+            x: 14px; y: 63px; width: parent.width - 28px; height: controls.y - self.y - 23px;
+            property <length> right-width: (self.width - 9px) * 0.5 * clamp(root.split, 0, 1.09);
+            property <length> left-width: self.width - self.right-width - 9px * clamp(root.split, 0, 1);
+            PreviewPane {
+                x: 0px; y: 0px; width: image-area.left-width; height: parent.height;
+                picture: root.original; label: "Original preview";
+                animated: root.has-source && root.is-animated; playback-paused: root.playback-paused;
+                toggle-playback => { root.toggle-playback(); }
+                optical-overlay: root.busy && !root.has-result && Appearance.motion-enabled && Appearance.glass-enabled
+                    ? root.wave(root.original, root.phase) : @image-url("");
+                blurred: root.blur-opacity > 0 ? root.soften(root.original) : @image-url("");
+                blur-opacity: root.blur-opacity;
+                zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y;
+                view-changed(zoom, x, y) => { root.update-view(zoom, x, y); }
+            }
+            if root.has-result : PreviewPane {
+                x: parent.width - self.width; y: 0px; width: max(1px, image-area.right-width); height: parent.height;
+                picture: root.result; label: "Compressed preview";
+                transparency-grid: root.result-has-cutout ? root.transparency-grid : @image-url("");
+                animated: root.has-source && root.is-animated; playback-paused: root.playback-paused;
+                toggle-playback => { root.toggle-playback(); }
+                opacity: clamp(root.split, 0, 1);
+                zoom: root.zoom; pan-x: root.pan-x; pan-y: root.pan-y;
+                view-changed(zoom, x, y) => { root.update-view(zoom, x, y); }
+            }
+            if root.has-result && root.busy && Appearance.glass-enabled : InteractionOutline {
+                x: parent.width - self.width; width: max(1px, image-area.right-width);
+                height: parent.height; radius: 12px; scale: root.scale;
+                sweep-phase: root.phase;
+            }
+        }
+        GlassButton {
+            x: parent.width - self.width - 22px; y: image-area.y + image-area.height - self.height - 8px;
+            width: 55px; height: 26px; border-radius: 12px;
+            scale: root.scale; label: "\{round(root.zoom * 100)}%";
+            enabled: root.has-source;
+            show-glyph: false; dark-control: true; text-size: 12px;
+            side-padding: 5px;
+            accessible-label: "Zoom \{round(root.zoom * 100)} percent. Reset zoom";
+            clicked => { root.update-view(1, 0.5, 0.5); }
+        }
+        controls := Rectangle {
+            x: 0px; y: parent.height - self.height + 22px * (1 - clamp(root.opened, 0, 1.06));
+            width: parent.width; height: 48px;
+            GlassButton {
+                x: image-area.x; y: 7px;
+                width: (image-area.width - 7px) / 2; height: 34px; border-radius: 14px;
+                scale: root.scale; label: "Image tools"; glyph: @image-url("assets/sparkle.svg");
+                subtle-glass: true; text-size: 14px;
+                selected: root.tool-options.caption || root.tool-options.remove-background
+                    || root.tool-options.compress;
+                enabled: root.has-source && root.can-pick;
+                clicked => { root.open-image-tools(); }
+            }
+            save-copy := GlassButton {
+                x: image-area.x + (image-area.width + 7px) / 2;
+                y: 7px; width: (image-area.width - 7px) / 2; height: 34px;
+                scale: root.scale; border-radius: 14px; show-glyph: false;
+                subtle-glass: true; text-size: 14px;
+                label: root.saving ? "Saving…" : root.busy ? "Calculating…"
+                    : root.can-save ? "Save copy" : root.has-result ? "Update preview" : "Create preview";
+                enabled: root.has-source && root.can-pick;
+                clicked => { if root.can-save { root.save-copy(); } else { root.preview(); } }
+            }
+        }
+    }
+    if root.section == 0 && (!root.has-source || root.opened < 1) : GlassButton {
+        x: (parent.width - self.width) / 2; y: root.intake-bottom - 47px;
+        width: 103px; height: 31px; border-radius: 12px;
+        scale: root.scale; label: "Open link"; show-glyph: false; dark-control: true; text-size: 13px;
+        opacity: 1 - clamp(root.opened, 0, 1);
+        enabled: !root.has-source && root.can-pick;
+        clicked => { root.link-open = true; }
+    }
+    if root.section == 0 && root.link-open : Rectangle {
+        background: #10101099;
+        TouchArea { clicked => { root.link-open = false; } }
+        Rectangle {
+            x: (root.width - self.width) / 2; y: (root.height - self.height) / 2;
+            width: min(460px, root.width - 36px); height: 139px;
+            border-radius: 18px; border-width: 1px; border-color: #ffffff3b;
+            background: @linear-gradient(160deg, #303030, #222222 64%);
+            TouchArea {}
+            Text { x: 16px; y: 11px; height: 22px; text: "Open image link"; color: #efefef; font-size: 16px; font-weight: 600; }
+            url-field := LineEdit {
+                x: 16px; y: 41px; width: parent.width - 32px; height: 34px;
+                placeholder-text: "Paste a link";
+                accessible-label: "Image link";
+                init => { self.focus(); }
+                accepted(value) => { if value != "" { root.link-open = false; root.open-link(value); } }
+            }
+            GlassButton {
+                x: parent.width - 187px; y: 89px; width: 75px; height: 34px;
+                label: "Cancel"; show-glyph: false; dark-control: true; text-size: 13px; side-padding: 7px;
+                clicked => { root.link-open = false; }
+            }
+            GlassButton {
+                x: parent.width - 104px; y: 89px; width: 88px; height: 34px;
+                label: "Open"; show-glyph: false; subtle-glass: true; text-size: 13px;
+                enabled: url-field.text != "";
+                clicked => { root.link-open = false; root.open-link(url-field.text); }
+            }
+        }
+    }
+    if root.section == 0 && root.message != "" : Text {
+        x: 5px; y: parent.height - 19px; width: parent.width - 10px; height: 19px;
+        text: root.message;
+        color: #c9c9c9; font-size: 13px; overflow: elide;
+        vertical-alignment: center;
+    }
+}

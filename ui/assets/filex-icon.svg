@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254" role="img" aria-labelledby="title desc">
+  <title id="title">FilEx Glass App Icon</title>
+  <desc id="desc">Weißes Ex-Monogramm auf einer dunklen Glaskachel.</desc>
+  <defs>
+    <linearGradient id="glass-body" x1="0" y1="0" x2="0.84" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#353535"/><stop offset=".31" stop-color="#151515"/>
+      <stop offset=".66" stop-color="#0b0b0d"/><stop offset="1" stop-color="#18181a"/>
+    </linearGradient>
+    <radialGradient id="soft-top" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(193 192) rotate(-35) scale(530 175)">
+      <stop stop-color="#fff" stop-opacity=".44"/><stop offset=".29" stop-color="#fff" stop-opacity=".25"/>
+      <stop offset=".63" stop-color="#fff" stop-opacity=".069"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="soft-bottom" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(1010 1031) rotate(-40) scale(285 113)">
+      <stop stop-color="#aaa" stop-opacity=".15"/><stop offset="1" stop-color="#aaa" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2=".92" y2=".91">
+      <stop stop-color="#eaeaea"/><stop offset=".16" stop-color="#9d9d9d"/>
+      <stop offset=".47" stop-color="#3b3b3d"/><stop offset=".77" stop-color="#151517"/>
+      <stop offset="1" stop-color="#343436"/>
+    </linearGradient>
+    <linearGradient id="glint" gradientUnits="userSpaceOnUse" x1="136" y1="170" x2="905" y2="258">
+      <stop stop-color="#f8f8f8" stop-opacity=".72"/><stop offset=".27" stop-color="#fff" stop-opacity=".86"/>
+      <stop offset=".55" stop-color="#eee" stop-opacity=".35"/><stop offset="1" stop-color="#eee" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="side-glint" gradientUnits="userSpaceOnUse" x1="125" y1="215" x2="125" y2="779">
+      <stop stop-color="#f8f8f8" stop-opacity=".64"/><stop offset=".39" stop-color="#eee" stop-opacity=".23"/>
+      <stop offset="1" stop-color="#eee" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="tile-clip"><rect x="114" y="123" width="1024" height="1018" rx="217"/></clipPath>
+  </defs>
+  <g id="glass-tile">
+    <g clip-path="url(#tile-clip)">
+      <rect x="114" y="123" width="1024" height="1018" fill="url(#glass-body)"/>
+      <rect x="114" y="123" width="1024" height="1018" fill="url(#soft-top)"/>
+      <rect x="114" y="123" width="1024" height="1018" fill="url(#soft-bottom)"/>
+    </g>
+    <rect x="116" y="125" width="1020" height="1014" rx="215" fill="none" stroke="url(#edge)" stroke-width="4"/>
+    <rect x="124" y="133" width="1004" height="998" rx="207" fill="none" stroke="url(#edge)" stroke-width="2.5" opacity=".45"/>
+    <path d="M143 263C175 186 243 139 333 139H891" fill="none" stroke="url(#glint)" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M145 260C132 285 129 310 129 343V789" fill="none" stroke="url(#side-glint)" stroke-width="4" stroke-linecap="round"/>
+    <path d="M171 229C211 174 267 149 337 149H760" fill="none" stroke="url(#glint)" stroke-width="2" opacity=".38" stroke-linecap="round"/>
+  </g>
+  <g id="ex-monogram" fill="#fafafa">
+    <path d="M292 447H649L757 569L865 447H963L807 622L963 797H865L757 675L649 797H292V722H618L708 622L618 522H292Z"/>
+    <path d="M292 584H558V660H292Z"/>
+  </g>
+</svg>

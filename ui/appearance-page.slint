@@ -1,0 +1,28 @@
+import { Appearance } from "appearance-model.slint";
+import { SettingsRow, SettingsToggle } from "settings-controls.slint";
+
+export component AppearancePage inherits VerticalLayout {
+    in property <float> scale: 1;
+    in property <bool> enabled: true;
+
+    SettingsRow {
+        scale: root.scale; label: "Animations";
+        hint: "Spring motion, fades and sliding highlights";
+        SettingsToggle {
+            x: parent.width - self.width; y: (parent.height - self.height) / 2;
+            scale: root.scale; enabled: root.enabled; checked: Appearance.options.animations;
+            label: "Animations";
+            toggled(checked) => { Appearance.options.animations = checked; Appearance.save-options(); }
+        }
+    }
+    SettingsRow {
+        scale: root.scale; label: "Liquid Glass";
+        hint: "Translucency and refraction on controls and panels";
+        SettingsToggle {
+            x: parent.width - self.width; y: (parent.height - self.height) / 2;
+            scale: root.scale; enabled: root.enabled; checked: Appearance.options.liquid-glass;
+            label: "Liquid Glass";
+            toggled(checked) => { Appearance.options.liquid-glass = checked; Appearance.save-options(); }
+        }
+    }
+}

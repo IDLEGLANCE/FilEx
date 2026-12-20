@@ -1,0 +1,200 @@
+import { Appearance } from "appearance-model.slint";
+
+export global OutlinePlayback {
+    in-out property <int> current: 0;
+    public function interrupt() { self.current += 1; }
+}
+
+// The light follows the control's border; its halo extends only outwards.
+export component InteractionOutline inherits Rectangle {
+    in property <float> scale: 1;
+    in property <length> radius: 18px * root.scale;
+    in property <float> sweep-phase: -1;
+    private property <int> activation: -1;
+    private property <bool> owns-animation: Appearance.motion-enabled && root.activation == OutlinePlayback.current;
+    private property <float> phase: 1;
+    out property <float> progress: root.phase;
+    private property <bool> advancing: false;
+    private property <float> origin: 0;
+    private property <length> edge-radius: max(0px, min(root.radius, min(root.width, root.height) / 2));
+    private property <length> glow-step: max(0.9px, 1.2px * root.scale);
+    private property <float> w: max(1, root.width / 1px);
+    private property <float> h: max(1, root.height / 1px);
+    private property <float> r: root.edge-radius / 1px;
+    private property <float> horizontal: max(0, root.w - 2 * root.r);
+    private property <float> vertical: max(0, root.h - 2 * root.r);
+    private property <float> quarter: root.r * 1.570796327;
+    private property <float> perimeter: max(1, 2 * (root.horizontal + root.vertical) + 4 * root.quarter);
+    private property <float> shown-phase: root.sweep-phase >= 0 ? root.sweep-phase : root.phase;
+    private property <float> distance: (root.origin + root.shown-phase) * root.perimeter;
+    private property <float> tail: min(root.perimeter * 0.23, 150 * root.scale);
+    private property <angle> head-angle: root.angle-at(root.distance);
+    private property <brush> light: @conic-gradient(from root.head-angle,
+        #ffffff00 0deg, #ffffff00 root.behind(root.tail),
+        #ffffff0b root.behind(root.tail * 0.80),
+        #ffffff40 root.behind(root.tail * 0.50),
+        #ffffffc0 root.behind(root.tail * 0.20),
+        #ffffffff root.behind(root.tail * 0.06),
+        #ffffffff root.behind(root.tail * 0.01), #ffffff00 360deg);
+
+    // Clockwise arc length starts at the top-left tangent. Corner parameters are
+    // measured in radians of distance, so straight and curved sections move alike.
+    pure function point-at(distance: float) -> {x: float, y: float} {
+        let d = mod(distance, root.perimeter);
+        let a = root.horizontal;
+        let b = root.vertical;
+        let q = root.quarter;
+        let safe-q = max(0.0001, q);
+        if d < a { return {x: root.r + d, y: 0}; }
+        if d < a + q {
+            let angle = (-90 + 90 * (d - a) / safe-q) * 1deg;
+            return {x: root.w - root.r + root.r * cos(angle), y: root.r + root.r * sin(angle)};
+        }
+        if d < a + q + b { return {x: root.w, y: root.r + d - a - q}; }
+        if d < a + 2 * q + b {
+            let angle = 90 * (d - a - q - b) / safe-q * 1deg;
+            return {x: root.w - root.r + root.r * cos(angle), y: root.h - root.r + root.r * sin(angle)};
+        }
+        if d < 2 * a + 2 * q + b { return {x: root.w - root.r - (d - a - 2 * q - b), y: root.h}; }
+        if d < 2 * a + 3 * q + b {
+            let angle = (90 + 90 * (d - 2 * a - 2 * q - b) / safe-q) * 1deg;
+            return {x: root.r + root.r * cos(angle), y: root.h - root.r + root.r * sin(angle)};
+        }
+        if d < 2 * a + 3 * q + 2 * b { return {x: 0, y: root.h - root.r - (d - 2 * a - 3 * q - b)}; }
+        let angle = (180 + 90 * (d - 2 * a - 3 * q - 2 * b) / safe-q) * 1deg;
+        return {x: root.r + root.r * cos(angle), y: root.r + root.r * sin(angle)};
+    }
+
+    pure function angle-at(distance: float) -> angle {
+        let point = root.point-at(distance);
+        return atan2(point.y - root.h / 2, point.x - root.w / 2) + 90deg;
+    }
+
+    pure function behind(distance: float) -> angle {
+        let delta = mod((root.angle-at(root.distance - distance) - root.head-angle) / 1deg, 360);
+        return (delta < 0.0001 ? 359.9999 : delta) * 1deg;
+    }
+
+    pure function nearest-distance(px: float, py: float) -> float {
+        let x = clamp(px, 0, root.w);
+        let y = clamp(py, 0, root.h);
+        let r = root.r;
+        let a = root.horizontal;
+        let b = root.vertical;
+        let q = root.quarter;
+        if x < r && y < r {
+            return 2 * a + 2 * b + 3 * q + (atan2(y - r, x - r) / 1deg + 180) / 90 * q;
+        }
+        if x > root.w - r && y < r {
+            return a + (atan2(y - r, x - root.w + r) / 1deg + 90) / 90 * q;
+        }
+        if x > root.w - r && y > root.h - r {
+            return a + b + q + atan2(y - root.h + r, x - root.w + r) / 90deg * q;
+        }
+        if x < r && y > root.h - r {
+            return 2 * a + b + 2 * q + (atan2(y - root.h + r, x - r) / 1deg - 90) / 90 * q;
+        }
+        let nearest = min(min(x, root.w - x), min(y, root.h - y));
+        if y <= nearest { return clamp(x - r, 0, a); }
+        if root.h - y <= nearest { return a + b + 2 * q + clamp(root.w - r - x, 0, a); }
+        if root.w - x <= nearest { return a + q + clamp(y - r, 0, b); }
+        return 2 * a + b + 3 * q + clamp(root.h - r - y, 0, b);
+    }
+
+    public function play() {
+        root.play-from(root.width / 2, 0px);
+    }
+
+    public function play-from(x: length, y: length) {
+        if !Appearance.motion-enabled { return; }
+        OutlinePlayback.interrupt();
+        root.activation = OutlinePlayback.current;
+        root.origin = root.nearest-distance(x / 1px, y / 1px) / root.perimeter;
+        // Reset without animating backwards, including during rapid repeat clicks.
+        root.advancing = false;
+        root.phase = 0;
+        launch.start();
+        launch.restart();
+    }
+
+    function stop() {
+        launch.stop();
+        root.advancing = false;
+        root.phase = 1;
+    }
+    // Let the last press finish its sweep even after the pointer has moved away.
+    changed owns-animation => { if !self.owns-animation { self.stop(); } }
+
+    // Let the reset reach the renderer before starting a fresh single revolution.
+    launch := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.stop();
+            if root.owns-animation {
+                root.advancing = true;
+                root.phase = 1;
+            }
+        }
+    }
+    animate phase { duration: 900ms; easing: linear; enabled: root.advancing; }
+
+    visible: (root.owns-animation || (root.sweep-phase >= 0 && Appearance.motion-enabled))
+        && root.shown-phase > 0 && root.shown-phase < 1;
+    opacity: min(1, min(root.shown-phase / 0.07, (1 - root.shown-phase) / 0.16));
+    accessible-role: none;
+
+    // Expand every halo ring by its entire thickness. The first ring meets the
+    // original outer edge exactly; all following rings sit farther outside it.
+    for layer in 5 : Rectangle {
+        private property <length> outset: (layer + 1) * root.glow-step;
+        x: -self.outset; y: -self.outset;
+        width: root.width + 2 * self.outset;
+        height: root.height + 2 * self.outset;
+        border-radius: root.edge-radius + self.outset;
+        border-width: root.glow-step;
+        border-color: root.light;
+        opacity: layer == 0 ? 0.36 : layer == 1 ? 0.21 : layer == 2 ? 0.11 : layer == 3 ? 0.045 : 0.015;
+    }
+    // A crisp single-pixel core replaces the existing outline, without lighting
+    // the fill. Keeping its bounds unchanged also avoids a detached outer ring.
+    Rectangle {
+        border-radius: root.edge-radius;
+        border-width: 1px;
+        border-color: root.light;
+    }
+}
+
+// Small, bounded visual compression. The owning control keeps a stationary hit
+// area, while its surface and outline share this spring. Timers stop when idle.
+export component PressSpring inherits Rectangle {
+    in property <float> strength: 0.018;
+    private property <bool> pointer-held: false;
+    private property <bool> held: root.pointer-held || minimum-hold.running;
+    out property <float> compression: Appearance.motion-enabled && root.held ? 1 : 0;
+    out property <float> factor: 1 - min(root.strength, 4px / max(1px, root.width)) * root.compression;
+    animate compression {
+        duration: root.held ? 85ms : 420ms;
+        easing: root.held ? ease-out : spring(0.35);
+        enabled: Appearance.motion-enabled;
+    }
+    accessible-role: none;
+    public function press() {
+        if !Appearance.motion-enabled { return; }
+        root.pointer-held = true;
+        minimum-hold.start();
+        minimum-hold.restart();
+    }
+    public function release() { root.pointer-held = false; }
+    public function tap() {
+        root.pointer-held = false;
+        if !Appearance.motion-enabled { return; }
+        minimum-hold.start();
+        minimum-hold.restart();
+    }
+    minimum-hold := Timer {
+        interval: 95ms;
+        running: false;
+        triggered => { self.stop(); }
+    }
+}

@@ -1,0 +1,346 @@
+import { GlassButton } from "components.slint";
+import { GlassPalette, GlassSurface } from "glass-palette.slint";
+import { CategoryBar, SettingsRow, SettingsChoice, SettingsToggle, ToggleSurface } from "settings-controls.slint";
+import { DropdownWindowSize } from "dropdown-popup.slint";
+import { ScrollView } from "std-widgets.slint";
+import { AppearancePage } from "appearance-page.slint";
+
+export struct DefaultFormatSetting { label: string, value: string, choices: [string], index: int }
+
+// Values and actions of the General and About tabs; Rust fills and handles them.
+export global General {
+    in property <int> startup-page;
+    in property <bool> notify-finished: true;
+    in property <bool> remember-window: true;
+    in property <bool> start-with-windows;
+    in property <bool> tray-icon;
+    in property <bool> auto-update-check;
+    in property <string> version;
+    in property <string> ffmpeg-version: "Checking…";
+    in property <string> exiftool-version: "Checking…";
+    in property <string> update-status;
+    in property <bool> update-checking;
+    in property <bool> update-found;
+    in property <bool> repository-available;
+    callback change-startup-page(int);
+    callback change-notify-finished(bool);
+    callback change-remember-window(bool);
+    callback change-start-with-windows(bool);
+    callback change-tray-icon(bool);
+    callback change-auto-update-check(bool);
+    callback check-updates-now();
+    callback open-licenses();
+    callback open-data-folder();
+    callback open-repository();
+}
+
+// Right-hand text value of an information row.
+component InfoValue inherits Text {
+    in property <float> scale: 1;
+    width: 225px * root.scale;
+    color: #a8afb1; font-size: 18px * root.scale;
+    horizontal-alignment: right; vertical-alignment: center; overflow: elide;
+}
+
+// Action button at the right edge of a row.
+component RowButton inherits GlassButton {
+    width: 140px * root.scale; height: 42px * root.scale; border-radius: 12px * root.scale;
+    show-glyph: false; dark-control: true; text-size: 17px * root.scale; side-padding: 8px * root.scale;
+}
+
+export component SettingsPage inherits Rectangle {
+    in property <DropdownWindowSize> dropdown-window-size;
+    in property <float> scale: 1;
+    in-out property <int> section: 1;
+    in property <bool> settings-enabled: true;
+    in property <int> destination-index: 0;
+    in property <string> destination-label: "Source / Converted";
+    in property <string> destination-hint: "A Converted folder beside each source file";
+    in property <int> collision-policy: 0;
+    in property <bool> batch-folders: false;
+    in property <bool> watermark: false;
+    in property <bool> keep-history: true;
+    in property <bool> open-output-folder: true;
+    in property <bool> recycle-originals: false;
+    in property <bool> clear-list-when-finished: false;
+    in property <[DefaultFormatSetting]> default-formats;
+    in property <bool> explorer-menu-available: false;
+    in property <bool> explorer-menu-enabled: false;
+    in property <string> explorer-menu-hint;
+    callback select-destination(int);
+    callback change-collision-policy(int);
+    callback change-batch-folders(bool);
+    callback change-watermark(bool);
+    callback change-keep-history(bool);
+    callback change-open-output-folder(bool);
+    callback change-recycle-originals(bool);
+    callback change-clear-list-when-finished(bool);
+    callback change-explorer-menu(bool);
+    callback select-default-format(int, int);
+    private property <float> s: root.scale;
+    private property <[string]> titles: ["General", "Files & output", "Appearance", "About"];
+    private property <length> menu-bottom-limit: root.absolute-position.y + root.height;
+
+    categories := CategoryBar {
+        x: 0px; y: 0px;
+        width: parent.width; height: 42px;
+        scale: root.s; titles: root.titles; active: root.section;
+        width-adjustments: [-6px, 12px, 0px, -6px];
+        chosen(index) => { root.section = index; scroll.content-y = 0px; }
+    }
+
+    panel := Rectangle {
+        x: 0px; y: categories.height + 10px;
+        width: parent.width; height: parent.height - self.y;
+        border-radius: 20px;
+        GlassSurface { border-radius: parent.border-radius; clip-optics: true; }
+        scroll := ScrollView {
+            x: 16px; y: 8px;
+            width: parent.width - 23px; height: parent.height - 44px;
+            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+            content-width: self.width;
+            content-height: (root.section == 0 ? 5 : root.section == 1 ? 9 + root.default-formats.length
+                : root.section == 2 ? 2 : 8) * 76px * root.s;
+            if root.section == 2 : AppearancePage {
+                x: 0px; y: 0px;
+                width: scroll.width - 18px; height: scroll.content-height;
+                scale: root.s;
+                enabled: root.settings-enabled;
+            }
+            if root.section == 0 : VerticalLayout {
+                x: 0px; y: 0px;
+                width: scroll.width - 18px; height: scroll.content-height;
+                alignment: start;
+                SettingsRow {
+                    scale: root.s; label: "Startup page"; hint: "The page FilEx opens with";
+                    trailing-space: 226px * root.s;
+                    SettingsChoice {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled;
+                        setting-name: "Startup page"; label: self.choices[General.startup-page];
+                        choices: ["Convert", "Tools", "History", "Last used"];
+                        current-index: General.startup-page;
+                        dropdown-window-size: root.dropdown-window-size;
+                        menu-bottom-limit: root.menu-bottom-limit;
+                        chosen(index) => { General.change-startup-page(index); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Completion notification";
+                    hint: "Show a Windows notification when a batch finishes in the background";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled; checked: General.notify-finished;
+                        label: "Completion notification";
+                        toggled(checked) => { General.change-notify-finished(checked); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Remember window"; hint: "Reopen FilEx with the same size and position";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled; checked: General.remember-window;
+                        label: "Remember window";
+                        toggled(checked) => { General.change-remember-window(checked); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Start with Windows";
+                    hint: "Launch FilEx when you sign in; it waits in the tray if that is on";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled;
+                        checked: General.start-with-windows; label: "Start with Windows";
+                        toggled(checked) => { General.change-start-with-windows(checked); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Run in the tray";
+                    hint: "The close button hides FilEx to the notification area";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled; checked: General.tray-icon;
+                        label: "Run in the tray";
+                        toggled(checked) => { General.change-tray-icon(checked); }
+                    }
+                }
+            }
+            if root.section == 3 : VerticalLayout {
+                x: 0px; y: 0px;
+                width: scroll.width - 18px; height: scroll.content-height;
+                alignment: start;
+                SettingsRow {
+                    scale: root.s; label: "FilEx"; hint: "Offline file converter · your files stay on this device";
+                    trailing-space: 243px * root.s;
+                    InfoValue { x: parent.width - self.width; height: parent.height; scale: root.s; text: General.version; }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Media engine"; hint: "Bundled audio and video tools";
+                    trailing-space: 243px * root.s;
+                    InfoValue { x: parent.width - self.width; height: parent.height; scale: root.s; text: General.ffmpeg-version; }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Metadata engine"; hint: "Bundled tool for reading and removing metadata";
+                    trailing-space: 243px * root.s;
+                    InfoValue { x: parent.width - self.width; height: parent.height; scale: root.s; text: General.exiftool-version; }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Check for updates automatically";
+                    hint: "Off by default; when on, FilEx asks GitHub for the newest release at startup";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled && General.repository-available;
+                        checked: General.auto-update-check; label: "Check for updates automatically";
+                        toggled(checked) => { General.change-auto-update-check(checked); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Updates"; hint: General.update-status;
+                    trailing-space: 160px * root.s;
+                    RowButton {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s;
+                        label: General.update-checking ? "Checking…" : General.update-found ? "View release" : "Check now";
+                        enabled: root.settings-enabled && General.repository-available && !General.update-checking;
+                        clicked => { General.check-updates-now(); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Open-source licenses"; hint: "Libraries and tools that FilEx is built with";
+                    trailing-space: 160px * root.s;
+                    RowButton { x: parent.width - self.width; y: (parent.height - self.height) / 2; scale: root.s; label: "Open"; clicked => { General.open-licenses(); } }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Data folder"; hint: "Settings and history are stored here";
+                    trailing-space: 160px * root.s;
+                    RowButton { x: parent.width - self.width; y: (parent.height - self.height) / 2; scale: root.s; label: "Open"; clicked => { General.open-data-folder(); } }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Source code";
+                    hint: General.repository-available ? "Open the FilEx project on GitHub" : "The GitHub page is not published yet";
+                    trailing-space: 160px * root.s;
+                    RowButton {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; label: "GitHub"; enabled: General.repository-available;
+                        clicked => { General.open-repository(); }
+                    }
+                }
+            }
+            if root.section == 1 : VerticalLayout {
+                x: 0px; y: 0px;
+                width: scroll.width - 18px; height: scroll.content-height;
+                SettingsRow {
+                    scale: root.s; label: "Default destination"; hint: root.destination-hint;
+                    trailing-space: 226px * root.s;
+                    SettingsChoice {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled;
+                        setting-name: "Default destination"; label: root.destination-label;
+                        choices: ["Source / Converted", "Beside source", "Choose folder…"];
+                        current-index: root.destination-index;
+                        dropdown-window-size: root.dropdown-window-size;
+                        menu-bottom-limit: root.menu-bottom-limit;
+                        chosen(index) => { root.select-destination(index); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "When a file already exists"; hint: "Keep existing files: number a copy, or skip";
+                    trailing-space: 226px * root.s;
+                    SettingsChoice {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled;
+                        setting-name: "When a file already exists";
+                        label: root.collision-policy == 1 ? "Skip file" : "Add a number";
+                        choices: ["Add a number", "Skip file"]; current-index: root.collision-policy;
+                        dropdown-window-size: root.dropdown-window-size;
+                        menu-bottom-limit: root.menu-bottom-limit;
+                        chosen(index) => { root.change-collision-policy(index); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Create watermark"; hint: "Add -FilEx to the name of every saved file";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled; checked: root.watermark;
+                        label: "Create watermark";
+                        toggled(checked) => { root.change-watermark(checked); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Create a folder for each batch"; hint: "Each run gets Batch-001, Batch-002, …";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled; checked: root.batch-folders;
+                        label: "Create a folder for each batch";
+                        toggled(checked) => { root.change-batch-folders(checked); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Open output folder when finished"; hint: "Show the open source folder or open the output folder";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled; checked: root.open-output-folder;
+                        label: "Open output folder when finished";
+                        toggled(checked) => { root.change-open-output-folder(checked); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Keep history"; hint: "Remember finished files in the History tab";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled; checked: root.keep-history;
+                        label: "Keep history";
+                        toggled(checked) => { root.change-keep-history(checked); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Clear file list when finished"; hint: "Clear the list after every file converts successfully";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled; checked: root.clear-list-when-finished;
+                        label: "Clear file list when finished";
+                        toggled(checked) => { root.change-clear-list-when-finished(checked); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Recycle original files"; hint: "Move converted originals to the Windows Recycle Bin";
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled; checked: root.recycle-originals;
+                        label: "Recycle original files after conversion";
+                        toggled(checked) => { root.change-recycle-originals(checked); }
+                    }
+                }
+                SettingsRow {
+                    scale: root.s; label: "Windows context menu"; hint: root.explorer-menu-hint;
+                    SettingsToggle {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled && root.explorer-menu-available;
+                        checked: root.explorer-menu-enabled; label: "Windows context menu";
+                        toggled(checked) => { root.change-explorer-menu(checked); }
+                    }
+                }
+                for item[group] in root.default-formats : SettingsRow {
+                    scale: root.s; label: item.label; trailing-space: 226px * root.s;
+                    hint: group == 0 ? "Pre-selected output for images; changeable per file"
+                        : group == 1 ? "Pre-selected output for videos; changeable per file"
+                        : "Pre-selected output for audio; changeable per file";
+                    SettingsChoice {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        scale: root.s; enabled: root.settings-enabled;
+                        setting-name: item.label + " default format"; label: item.value;
+                        choices: item.choices; current-index: item.index;
+                        dropdown-window-size: root.dropdown-window-size;
+                        menu-bottom-limit: root.menu-bottom-limit;
+                        chosen(index) => { root.select-default-format(group, index); }
+                    }
+                }
+            }
+        }
+        Text {
+            x: 17px; y: parent.height - 30px; width: parent.width - 34px; height: 20px;
+            text: "Changes are saved automatically";
+            color: #727f84; font-size: 13px; vertical-alignment: center; overflow: elide;
+        }
+    }
+}

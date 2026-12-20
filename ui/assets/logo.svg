@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="256" height="256" viewBox="235 230 785 785" role="img" aria-labelledby="title">
+  <title id="title">FilEx – EX-Monogramm</title>
+  <defs>
+    <g id="ex">
+      <path d="M327 447 L614 447 Q649 447 672.2 473.2 L757 569 Q757 569 757 569 L841.8 473.2 Q865 447 900 447 L928 447 Q963 447 939.7 473.1 L807 622 Q807 622 807 622 L939.7 770.9 Q963 797 928 797 L900 797 Q865 797 841.8 770.8 L757 675 Q757 675 757 675 L672.2 770.8 Q649 797 614 797 L327 797 Q292 797 292 762 L292 757 Q292 722 327 722 L618 722 Q618 722 618 722 L684.6 648 Q708 622 684.6 596 L618 522 Q618 522 618 522 L327 522 Q292 522 292 487 L292 482 Q292 447 327 447 Z"/>
+      <path d="M327 584 L523 584 Q558 584 558 619 L558 625 Q558 660 523 660 L327 660 Q292 660 292 625 L292 619 Q292 584 327 584 Z"/>
+    </g>
+  </defs>
+  <use xlink:href="#ex" fill="#f3f3f3" stroke="#181a1d" stroke-width="32"
+       stroke-linejoin="round" paint-order="stroke"/>
+</svg>

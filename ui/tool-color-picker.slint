@@ -1,0 +1,133 @@
+import { GlassButton } from "components.slint";
+import { LineEdit } from "std-widgets.slint";
+
+export struct ColorCoordinates { hue: float, saturation: float, brightness: float, valid: bool }
+
+export component ToolColorPicker inherits Rectangle {
+    in property <string> label;
+    in property <string> initial-color;
+    pure callback swatch(string) -> color;
+    pure callback read-color(string) -> ColorCoordinates;
+    pure callback format-color(ColorCoordinates) -> string;
+    callback save-color(string) -> string;
+    callback accepted(string);
+    callback dismissed();
+
+    private property <ColorCoordinates> coordinates;
+    private property <string> value;
+    private property <string> status;
+
+    init => {
+        root.coordinates = root.read-color(root.initial-color);
+        root.value = root.coordinates.valid ? root.initial-color : "#FFFFFF";
+    }
+
+    function choose(hue: float, saturation: float, brightness: float) {
+        root.coordinates = {hue: hue, saturation: saturation, brightness: brightness, valid: true};
+        root.value = root.format-color(root.coordinates);
+        root.status = "";
+    }
+
+    background: #08080875;
+    TouchArea {
+        clicked => { root.dismissed(); }
+        scroll-event(_) => { return accept; }
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: min(374px, parent.width - 44px); height: 314px;
+        border-radius: 20px; border-width: 1px; border-color: #ffffff55;
+        background: @linear-gradient(155deg, #363636, #222222 62%, #2b2b2b);
+        drop-shadow-color: #000000a0; drop-shadow-blur: 24px; drop-shadow-offset-y: 8px;
+        TouchArea {}
+        Text {
+            x: 16px; y: 12px; height: 24px; width: parent.width - 32px;
+            text: root.label; font-size: 16px; font-weight: 600; color: #efefef;
+        }
+
+        Rectangle {
+            x: 16px; y: 45px; width: parent.width - 32px; height: 126px;
+            border-radius: 10px; clip: true;
+            property <color> hue-color: root.swatch(root.format-color({
+                hue: root.coordinates.hue, saturation: 1, brightness: 1, valid: true
+            }));
+            background: @linear-gradient(90deg, #ffffff, self.hue-color);
+            Rectangle { background: @linear-gradient(180deg, #00000000, #000000); }
+            Rectangle {
+                x: 7px + (parent.width - 14px) * root.coordinates.saturation - self.width / 2;
+                y: 7px + (parent.height - 14px) * (1 - root.coordinates.brightness) - self.height / 2;
+                width: 14px; height: 14px; border-radius: 7px;
+                border-width: 2px; border-color: #ffffff;
+                background: root.swatch(root.value);
+                drop-shadow-color: #000000a0; drop-shadow-blur: 5px;
+            }
+            TouchArea {
+                mouse-cursor: crosshair;
+                function update() {
+                    root.choose(root.coordinates.hue,
+                        clamp((self.mouse-x - 7px) / (self.width - 14px), 0, 1),
+                        1 - clamp((self.mouse-y - 7px) / (self.height - 14px), 0, 1));
+                }
+                pointer-event(event) => { if event.kind == down && event.button == left { self.update(); } }
+                moved => { if self.pressed { self.update(); } }
+            }
+        }
+        Rectangle {
+            x: 16px; y: 181px; width: parent.width - 32px; height: 19px;
+            border-radius: self.height / 2;
+            background: @linear-gradient(90deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+            Rectangle {
+                x: 8px + root.coordinates.hue / 360 * (parent.width - 16px) - self.width / 2;
+                y: 2px; height: 15px; width: 15px; border-radius: 8px;
+                border-width: 2px; border-color: #ffffff;
+                drop-shadow-color: #000000a0; drop-shadow-blur: 5px;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                function update() {
+                    root.choose(clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1) * 360,
+                        root.coordinates.saturation, root.coordinates.brightness);
+                }
+                pointer-event(event) => { if event.kind == down && event.button == left { self.update(); } }
+                moved => { if self.pressed { self.update(); } }
+            }
+        }
+        LineEdit {
+            x: 16px; y: 211px; width: parent.width - 74px; height: 34px;
+            text: root.value; accessible-label: "Color hex code"; placeholder-text: "#RRGGBB";
+            edited(value) => {
+                let next = root.read-color(value);
+                if next.valid { root.coordinates = next; }
+                root.value = value;
+                root.status = "";
+            }
+        }
+        GlassButton {
+            x: parent.width - 50px; y: 211px; width: 34px; height: 34px;
+            label: "Save color preset"; glyph: @image-url("assets/plus.svg"); icon-only: true;
+            subtle-glass: true; border-radius: 10px;
+            enabled: root.read-color(root.value).valid;
+            clicked => {
+                let error = root.save-color(root.value);
+                root.status = error == "" ? "Preset saved" : error;
+            }
+        }
+        Text {
+            x: 16px; y: 256px; width: parent.width - 207px; height: 38px;
+            text: root.status; font-size: 12px; color: #d7d7d7;
+            vertical-alignment: center; wrap: word-wrap;
+        }
+        GlassButton {
+            x: parent.width - 178px; y: 262px; width: 70px; height: 34px;
+            label: "Cancel"; show-glyph: false; dark-control: true; text-size: 13px; side-padding: 7px;
+            clicked => { root.dismissed(); }
+        }
+        GlassButton {
+            x: parent.width - 103px; y: 262px; width: 87px; height: 34px;
+            label: "Use color"; show-glyph: false; subtle-glass: true; text-size: 13px; side-padding: 7px;
+            enabled: root.read-color(root.value).valid;
+            clicked => { root.accepted(root.value); }
+        }
+    }
+}

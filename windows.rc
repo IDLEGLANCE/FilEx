@@ -1,0 +1,27 @@
+#include "filex-version.h"
+
+1 ICON "ui/assets/filex.ico"
+
+1 VERSIONINFO
+FILEVERSION FILEX_VERSION
+PRODUCTVERSION FILEX_VERSION
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "FilEx Converter\0"
+            VALUE "FileVersion", FILEX_VERSION_TEXT
+            VALUE "InternalName", "FilEx\0"
+            VALUE "OriginalFilename", "FilEx.exe\0"
+            VALUE "ProductName", "FilEx\0"
+            VALUE "ProductVersion", FILEX_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

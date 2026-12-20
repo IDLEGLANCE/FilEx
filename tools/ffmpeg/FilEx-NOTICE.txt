@@ -1,0 +1,14 @@
+Portable FFmpeg tools for FilEx
+
+FFmpeg 9.1 essentials build by Gyan Doshi.
+Downloaded from https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
+Windows build provider linked at https://ffmpeg.org/download.html
+Archive SHA256: B9BBBB3ACECE000CBEEC994F856649354E52C773807841E78908374B24D658FD
+Verified against the build provider's SHA256 file before extraction.
+
+Source and build information:
+https://www.gyan.dev/ffmpeg/builds/
+https://github.com/FFmpeg/FFmpeg/commit/74e4393595
+See LICENSE and README.txt in this directory for license/build details.
+FFmpeg is a separate command-line process; FilEx has no runtime network requests.
+Only ffmpeg.exe and ffprobe.exe are needed. ffplay is not included.

@@ -1,0 +1,17 @@
+# Build output
+/target/
+
+# Local builds and packages (released through GitHub Releases)
+/FilEx.exe
+/FilEx-Setup.exe
+
+# Slint viewer used for live UI previews
+/preview/
+
+# Bundled tools are downloaded separately; only their notices are tracked
+/tools/**
+!/tools/*/
+/tools/*/*
+!/tools/*/FilEx-NOTICE.txt
+!/tools/*/LICENSE
+!/tools/*/README.txt

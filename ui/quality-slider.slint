@@ -1,0 +1,225 @@
+import { Appearance } from "appearance-model.slint";
+import { GlassPalette, GlassSurface } from "glass-palette.slint";
+
+component QualityGlass inherits GlassSurface {
+    border-radius: self.height / 2;
+    bend: 16; haze: 0.29;
+    tint: @linear-gradient(164deg, #e8e8e86c, #77777743 55%, #d2d2d27e);
+    rim: GlassPalette.lens-rim;
+    flat-fill: #a2a2a2; flat-rim: #bfbfbf;
+    backdrop-opacity: 0.53;
+}
+
+export component QualitySlider inherits Rectangle {
+    in-out property <int> value: 80;
+    in property <bool> enabled: true;
+    in property <string> label: "Quality";
+    in property <string> accessible-name: "Compression quality";
+    in property <int> minimum: 1;
+    in property <int> maximum: 100;
+    callback adjusted();
+    private property <bool> keyboard-focus: true;
+    private property <length> widest-thumb: 42px;
+    private property <length> end-inset: root.widest-thumb / 2 + 3px;
+    private property <length> thumb-width-target: hit.pressed && Appearance.motion-enabled ? 40px : 35px;
+    private property <length> thumb-width: min(root.widest-thumb, root.thumb-width-target);
+    private property <length> thumb-height: hit.pressed && Appearance.motion-enabled ? 24px : 27px;
+    private property <length> travel: max(1px, root.width - 2 * root.end-inset);
+    private property <int> range: max(1, root.maximum - root.minimum);
+    private property <length> position: root.end-inset + root.travel * (root.value - root.minimum) / root.range;
+    private property <length> thumb-left: root.position - root.thumb-width / 2;
+    private property <length> thumb-top: (root.height - root.thumb-height) / 2;
+    private property <length> lift: 28px * root.pull + 5px * root.rebound;
+    private property <length> bubble-top: root.thumb-top - root.lift;
+    private property <bool> show-value: root.enabled && (hit.pressed || key-value.running
+        || (hit.has-hover && abs(hit.mouse-x - root.position) <= root.thumb-width / 2
+            && abs(hit.mouse-y - root.height / 2) <= root.thumb-height / 2));
+    private property <float> bubble-opacity: root.show-value ? 1 : 0;
+    private property <float> pull: root.show-value ? 1 : 0;
+    private property <float> rebound: root.show-value ? 1 : 0;
+    private property <float> connection: Appearance.glass-enabled && Appearance.motion-enabled
+        ? clamp((root.lift - 1px) / 8px, 0, 1) * clamp((0.99 - root.pull) / 0.075, 0, 1) : 0;
+    animate bubble-opacity {
+        duration: root.show-value ? 110ms : 143ms;
+        delay: root.show-value ? 11ms : 0ms;
+        easing: ease-out; enabled: Appearance.motion-enabled;
+    }
+    animate pull {
+        duration: root.show-value ? 189ms : 156ms;
+        easing: root.show-value ? cubic-bezier(0.36, 0.22, 0.72, 0.66) : ease-out;
+        enabled: Appearance.motion-enabled;
+    }
+    animate rebound {
+        delay: root.show-value ? 164ms : 0ms;
+        duration: root.show-value ? 193ms : 156ms;
+        easing: root.show-value ? spring(0.40) : ease-out;
+        enabled: Appearance.motion-enabled;
+    }
+    animate thumb-width-target, thumb-height {
+        duration: 212ms; easing: spring(0.52); enabled: Appearance.motion-enabled;
+    }
+
+    forward-focus: keys;
+    accessible-role: slider;
+    accessible-label: root.accessible-name;
+    accessible-enabled: root.enabled;
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.set-key-value(root.value + 1); }
+    accessible-action-decrement => { root.set-key-value(root.value - 1); }
+    accessible-action-set-value(value) => { if value.is-float() { root.set-key-value(round(value.to-float())); } }
+    function set-value(value: int) {
+        let next = clamp(value, root.minimum, root.maximum);
+        if root.enabled && root.value != next {
+            root.value = next;
+            root.adjusted();
+        }
+    }
+    function slide(at: length) {
+        root.set-value(round((at - root.end-inset) / root.travel * root.range) + root.minimum);
+    }
+    function set-key-value(value: int) {
+        if root.enabled {
+            root.set-value(value);
+            key-value.start();
+            key-value.restart();
+        }
+    }
+    key-value := Timer {
+        interval: 850ms; running: false;
+        triggered => { self.stop(); }
+    }
+
+    border-radius: 17px;
+    background: Appearance.glass-enabled ? @linear-gradient(180deg, #1d1d1de8, #ffffff12) : #222222;
+    border-width: 1px;
+    border-color: keys.has-focus && root.keyboard-focus ? GlassPalette.keyboard-rim : #ffffff1e;
+    // Break the track at the real edges of the glass so neither half shows through.
+    Rectangle {
+        x: 16px; width: max(0px, root.thumb-left - self.x);
+        height: 5px; y: (root.height - self.height) / 2;
+        border-top-left-radius: 3px; border-bottom-left-radius: 3px;
+        background: @linear-gradient(90deg, #797979, #dddddd);
+    }
+    Rectangle {
+        x: root.thumb-left + root.thumb-width; width: max(0px, root.width - 16px - self.x);
+        height: 5px; y: (root.height - self.height) / 2;
+        border-top-right-radius: 3px; border-bottom-right-radius: 3px;
+        background: #ffffff33;
+    }
+    QualityGlass {
+        x: root.thumb-left; y: root.thumb-top;
+        width: root.thumb-width; height: root.thumb-height;
+        opacity: 1 - root.connection;
+        highlight: hit.pressed ? 0.64 : hit.has-hover ? 0.46 : 0.32;
+        animate highlight { duration: 115ms; enabled: Appearance.motion-enabled; }
+    }
+    if root.bubble-opacity > 0 : QualityGlass {
+        x: root.thumb-left; y: root.bubble-top;
+        width: root.thumb-width; height: root.thumb-height;
+        opacity: (1 - root.connection) * root.bubble-opacity * clamp((root.lift - 6px) / 6px, 0, 1);
+        highlight: 0.48;
+    }
+    // One contour while attached, with a continuous rim around both lobes.
+    if root.connection > 0 : Path {
+        x: root.thumb-left - 1px; y: root.bubble-top - 1px;
+        width: root.thumb-width + 2px; height: root.lift + root.thumb-height + 2px;
+        viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+        property <float> radius-x: root.thumb-width / 2px;
+        property <float> radius-y: root.thumb-height / 2px;
+        property <float> center: self.radius-x + 1;
+        property <float> upper-y: self.radius-y + 1;
+        property <float> lower-y: self.upper-y + root.lift / 1px;
+        property <float> waist-y: (self.upper-y + self.lower-y) / 2;
+        property <float> waist-width: self.radius-x * max(0.03, 1 - root.pull * root.pull);
+        property <float> curve-x: self.radius-x * 0.5523;
+        property <float> curve-y: self.radius-y * 0.5523;
+        property <float> grip: min(self.curve-y, root.lift / 4px);
+        opacity: root.connection;
+        fill: @linear-gradient(165deg, #b0b0b092, #7777775c 58%, #b4b4b48a);
+        stroke: GlassPalette.lens-rim; stroke-width: 1px;
+        MoveTo { x: parent.center; y: 1; }
+        CubicTo {
+            control-1-x: parent.center + parent.curve-x; control-1-y: 1;
+            control-2-x: parent.center + parent.radius-x; control-2-y: parent.upper-y - parent.curve-y;
+            x: parent.center + parent.radius-x; y: parent.upper-y;
+        }
+        CubicTo {
+            control-1-x: parent.center + parent.radius-x; control-1-y: parent.upper-y + parent.grip;
+            control-2-x: parent.center + parent.waist-width; control-2-y: parent.waist-y - parent.grip;
+            x: parent.center + parent.waist-width; y: parent.waist-y;
+        }
+        CubicTo {
+            control-1-x: parent.center + parent.waist-width; control-1-y: parent.waist-y + parent.grip;
+            control-2-x: parent.center + parent.radius-x; control-2-y: parent.lower-y - parent.grip;
+            x: parent.center + parent.radius-x; y: parent.lower-y;
+        }
+        CubicTo {
+            control-1-x: parent.center + parent.radius-x; control-1-y: parent.lower-y + parent.curve-y;
+            control-2-x: parent.center + parent.curve-x; control-2-y: parent.lower-y + parent.radius-y;
+            x: parent.center; y: parent.lower-y + parent.radius-y;
+        }
+        CubicTo {
+            control-1-x: parent.center - parent.curve-x; control-1-y: parent.lower-y + parent.radius-y;
+            control-2-x: parent.center - parent.radius-x; control-2-y: parent.lower-y + parent.curve-y;
+            x: parent.center - parent.radius-x; y: parent.lower-y;
+        }
+        CubicTo {
+            control-1-x: parent.center - parent.radius-x; control-1-y: parent.lower-y - parent.grip;
+            control-2-x: parent.center - parent.waist-width; control-2-y: parent.waist-y + parent.grip;
+            x: parent.center - parent.waist-width; y: parent.waist-y;
+        }
+        CubicTo {
+            control-1-x: parent.center - parent.waist-width; control-1-y: parent.waist-y - parent.grip;
+            control-2-x: parent.center - parent.radius-x; control-2-y: parent.upper-y + parent.grip;
+            x: parent.center - parent.radius-x; y: parent.upper-y;
+        }
+        CubicTo {
+            control-1-x: parent.center - parent.radius-x; control-1-y: parent.upper-y - parent.curve-y;
+            control-2-x: parent.center - parent.curve-x; control-2-y: 1;
+            x: parent.center; y: 1;
+        }
+        Close {}
+    }
+    Text {
+        x: 0px; y: -21px; width: self.preferred-width; height: 16px;
+        text: root.label; color: #bdbdbd; font-size: 12px;
+        vertical-alignment: center;
+        opacity: root.show-value && root.thumb-left < self.x + self.width + 3px ? 0 : 1;
+        animate opacity { duration: 130ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+    }
+    if root.bubble-opacity > 0 : Text {
+        x: root.thumb-left; y: root.bubble-top;
+        width: root.thumb-width; height: root.thumb-height;
+        opacity: root.bubble-opacity * clamp((root.lift - 9px) / 7px, 0, 1);
+        text: "\{root.value}%"; color: #ffffff; font-size: 13px; font-weight: 600;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-changed-event => { if !self.has-focus { root.keyboard-focus = true; } }
+        key-pressed(event) => {
+            root.keyboard-focus = true;
+            if event.text == Key.LeftArrow || event.text == Key.DownArrow { root.set-key-value(root.value - 1); return accept; }
+            if event.text == Key.RightArrow || event.text == Key.UpArrow { root.set-key-value(root.value + 1); return accept; }
+            if event.text == Key.Home { root.set-key-value(root.minimum); return accept; }
+            if event.text == Key.End { root.set-key-value(root.maximum); return accept; }
+            return reject;
+        }
+    }
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == down && event.button == left {
+                keys.focus();
+                root.keyboard-focus = false;
+                root.slide(self.mouse-x);
+            }
+        }
+        moved => { if self.pressed { root.slide(self.mouse-x); } }
+    }
+}
+

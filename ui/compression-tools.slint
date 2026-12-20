@@ -1,0 +1,298 @@
+import { GlassButton } from "components.slint";
+import { DropdownWindowSize } from "dropdown-popup.slint";
+import { QualitySlider } from "quality-slider.slint";
+import { CategoryBar, SettingsChoice, SettingsToggle } from "settings-controls.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { ColorCoordinates, ToolColorPicker } from "tool-color-picker.slint";
+export { ColorCoordinates }
+
+export struct ToolOptions {
+    caption: bool,
+    text: string,
+    font: string,
+    font-index: int,
+    font-size: int,
+    band-height: int,
+    alignment: int,
+    bottom: bool,
+    text-color: string,
+    band-color: string,
+    remove-background: bool,
+    key-color: string,
+    tolerance: int,
+    compress: bool,
+    quality: int,
+}
+
+component ToolColor inherits Rectangle {
+    in property <string> label;
+    in property <string> placeholder: "#RRGGBB";
+    in property <string> value;
+    in property <[string]> presets;
+    callback edited(string);
+    callback open-picker();
+    pure callback swatch(string) -> color;
+
+    Text {
+        x: 0px; y: 0px; text: root.label; height: 17px;
+        font-size: 12px; color: #c5c5c5;
+    }
+    GlassButton {
+        x: 0px; y: input.y; width: input.height; height: input.height;
+        label: "Choose " + root.label; icon-only: true; show-glyph: false;
+        subtle-glass: true; border-radius: 7px;
+        clicked => { root.open-picker(); }
+        Rectangle {
+            x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+            border-radius: 6px; border-width: 1px; border-color: #ffffff60;
+            background: root.swatch(root.value);
+        }
+    }
+    input := LineEdit {
+        x: 40px; y: 19px; width: parent.width - self.x; height: 33px;
+        text: root.value;
+        edited(text) => { root.edited(text); }
+        placeholder-text: root.placeholder;
+        accessible-label: root.label;
+    }
+    for hex[index] in root.presets : GlassButton {
+        x: index * 24px; y: 58px; width: 18px; height: 18px;
+        label: root.label + " " + hex; icon-only: true; show-glyph: false;
+        quiet: true; border-radius: 5px;
+        clicked => { root.edited(hex); }
+        Rectangle {
+            x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+            border-radius: 4px; border-width: 1px; border-color: #ffffff60;
+            background: root.swatch(hex);
+        }
+    }
+}
+
+component ToolSwitch inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    Text {
+        x: 0px; y: 0px; text: root.label; height: parent.height;
+        width: parent.width - toggle.width - 10px;
+        color: #efefef; font-size: 15px; font-weight: 600; vertical-alignment: center;
+    }
+    toggle := SettingsToggle {
+        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+        scale: 0.88; label: root.label;
+        checked: root.checked; enabled: root.enabled;
+        toggled(value) => { root.toggled(value); }
+    }
+}
+
+export component CompressionTools inherits FocusScope {
+    in property <ToolOptions> options;
+    in property <[string]> fonts;
+    in property <[string]> presets;
+    in property <image> backdrop;
+    in property <DropdownWindowSize> window-size;
+    pure callback swatch(string) -> color;
+    pure callback read-color(string) -> ColorCoordinates;
+    pure callback format-color(ColorCoordinates) -> string;
+    callback save-color(string) -> string;
+    callback apply(ToolOptions) -> string;
+    callback dismissed();
+
+    private property <ToolOptions> draft;
+    // The last category stays selected when the dialog is opened again.
+    in-out property <int> section: 0;
+    private property <string> error;
+    private property <int> picker-field: 0;
+    init => { root.draft = root.options; root.focus(); }
+    key-pressed(event) => {
+        if event.text == Key.Escape {
+            if root.picker-field > 0 { root.picker-field = 0; }
+            else { root.dismissed(); }
+            return accept;
+        }
+        return reject;
+    }
+
+    Image {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        source: root.backdrop; image-fit: fill;
+    }
+    Rectangle { background: #10101066; }
+    TouchArea {
+        clicked => { root.dismissed(); }
+        scroll-event(_) => { return accept; }
+    }
+    panel := Rectangle {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: min(580px, parent.width - 20px);
+        height: min(450px, parent.height - 18px);
+        border-radius: 20px; border-width: 1px; border-color: #ffffff55;
+        background: @linear-gradient(155deg, #343434, #222222 48%, #272727);
+        drop-shadow-color: #000000a0; drop-shadow-blur: 24px; drop-shadow-offset-y: 8px;
+        TouchArea {}
+        CategoryBar {
+            x: 12px; y: 12px; width: parent.width - 24px;
+            static-background: true;
+            titles: ["White box caption", "Remove BG", "Compress"]; active: root.section; scale: 0.88;
+            chosen(index) => { root.section = index; root.error = ""; body.content-y = 0px; }
+        }
+        body := ScrollView {
+            x: 16px; y: 62px; width: parent.width - 32px; height: parent.height - self.y - 57px;
+            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+            vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+            content-width: self.width;
+            content-height: root.section == 0 ? 321px : root.section == 1 ? 211px : 125px;
+            if root.section == 0 : Rectangle {
+                x: 0px; y: 0px; width: body.width - 10px; height: body.content-height;
+                ToolSwitch {
+                    x: 0px; y: 0px; width: parent.width; height: 28px;
+                    label: "Caption"; checked: root.draft.caption;
+                    toggled(value) => { root.draft.caption = value; }
+                }
+                LineEdit {
+                    x: 0px; y: 34px; width: parent.width; height: 36px;
+                    text: root.draft.text; placeholder-text: "Caption text";
+                    accessible-label: "Caption text";
+                    edited(value) => { root.draft.text = value; root.draft.caption = true; }
+                }
+                QualitySlider {
+                    x: 0px; y: 95px; width: (parent.width - 14px) / 2; height: 33px;
+                    label: "Background height"; accessible-name: self.label;
+                    minimum: 5; maximum: 65; value: root.draft.band-height;
+                    adjusted => { root.draft.band-height = self.value; }
+                }
+                QualitySlider {
+                    x: (parent.width + 14px) / 2; y: 95px; width: (parent.width - 14px) / 2; height: 33px;
+                    label: "Font size"; accessible-name: self.label;
+                    minimum: 3; maximum: 25; value: root.draft.font-size;
+                    adjusted => { root.draft.font-size = self.value; }
+                }
+                SettingsChoice {
+                    x: 0px; y: 140px; width: parent.width; height: 36px;
+                    scale: 0.88; setting-name: "Font"; label: root.draft.font;
+                    static-menu-surface: true;
+                    choices: root.fonts; current-index: root.draft.font-index;
+                    dropdown-window-size: root.window-size; menu-bottom-limit: root.window-size.height - 10px;
+                    chosen(index) => { root.draft.font-index = index; root.draft.font = root.fonts[index]; }
+                }
+                SettingsChoice {
+                    x: 0px; y: 187px; width: (parent.width - 14px) / 2; height: 35px;
+                    scale: 0.88; setting-name: "Alignment"; prefix: self.setting-name;
+                    static-menu-surface: true;
+                    choices: ["Left", "Center", "Right"];
+                    label: self.choices[root.draft.alignment]; current-index: root.draft.alignment;
+                    dropdown-window-size: root.window-size; menu-bottom-limit: root.window-size.height - 10px;
+                    chosen(index) => { root.draft.alignment = index; }
+                }
+                SettingsChoice {
+                    x: (parent.width + 14px) / 2; y: 187px; width: (parent.width - 14px) / 2; height: 35px;
+                    scale: 0.88; setting-name: "Position"; prefix: self.setting-name;
+                    static-menu-surface: true;
+                    choices: ["Top", "Bottom"];
+                    label: root.draft.bottom ? "Bottom" : "Top"; current-index: root.draft.bottom ? 1 : 0;
+                    dropdown-window-size: root.window-size; menu-bottom-limit: root.window-size.height - 10px;
+                    chosen(index) => { root.draft.bottom = index == 1; }
+                }
+                ToolColor {
+                    x: 0px; y: 239px; width: (parent.width - 14px) / 2; height: 76px;
+                    label: "Text color"; value: root.draft.text-color;
+                    presets: root.presets;
+                    open-picker => { root.picker-field = 1; }
+                    edited(value) => { root.draft.text-color = value; }
+                    swatch(value) => { return root.swatch(value); }
+                }
+                ToolColor {
+                    x: (parent.width + 14px) / 2; y: 239px; width: (parent.width - 14px) / 2; height: 76px;
+                    label: "Background color"; value: root.draft.band-color;
+                    presets: root.presets;
+                    open-picker => { root.picker-field = 2; }
+                    edited(value) => { root.draft.band-color = value; }
+                    swatch(value) => { return root.swatch(value); }
+                }
+            }
+            if root.section == 1 : Rectangle {
+                x: 0px; y: 0px; width: body.width - 10px; height: body.content-height;
+                ToolSwitch {
+                    x: 0px; y: 0px; width: parent.width; height: 28px;
+                    label: "Remove background"; checked: root.draft.remove-background;
+                    toggled(value) => { root.draft.remove-background = value; }
+                }
+                Text {
+                    x: 0px; y: 36px; width: parent.width; height: 31px;
+                    text: "Best for solid backgrounds that reach the edges.";
+                    color: #c5c5c5; font-size: 13px; wrap: word-wrap;
+                }
+                ToolColor {
+                    x: 0px; y: 70px; width: parent.width; height: 76px;
+                    label: "Color to remove"; placeholder: "Auto · sample the corners"; value: root.draft.key-color;
+                    presets: root.presets;
+                    open-picker => { root.picker-field = 3; }
+                    edited(value) => { root.draft.key-color = value; }
+                    swatch(value) => { return root.swatch(value); }
+                }
+                QualitySlider {
+                    x: 0px; y: 170px; width: parent.width; height: 33px;
+                    label: "Tolerance"; accessible-name: self.label;
+                    minimum: 0; maximum: 100; value: root.draft.tolerance;
+                    adjusted => { root.draft.tolerance = self.value; }
+                }
+            }
+            if root.section == 2 : Rectangle {
+                x: 0px; y: 0px; width: body.width - 10px; height: body.content-height;
+                ToolSwitch {
+                    x: 0px; y: 0px; width: parent.width; height: 28px;
+                    label: "Compress"; checked: root.draft.compress;
+                    toggled(value) => { root.draft.compress = value; }
+                }
+                Text {
+                    x: 0px; y: 36px; width: parent.width; height: 31px;
+                    text: "Lower quality gives a smaller file. Off keeps the highest quality.";
+                    color: #c5c5c5; font-size: 13px; wrap: word-wrap;
+                }
+                QualitySlider {
+                    x: 0px; y: 80px; width: parent.width; height: 33px;
+                    label: "Quality"; accessible-name: "Compression quality";
+                    enabled: root.draft.compress;
+                    minimum: 1; maximum: 100; value: root.draft.quality;
+                    adjusted => { root.draft.quality = self.value; }
+                }
+            }
+        }
+        Text {
+            x: 16px; y: parent.height - 46px; width: parent.width - 222px; height: 37px;
+            text: root.error; color: #f0c4ae; font-size: 12px; wrap: word-wrap; overflow: elide;
+            vertical-alignment: center;
+        }
+        GlassButton {
+            x: parent.width - 187px; y: parent.height - 46px; width: 75px; height: 34px;
+            label: "Cancel"; show-glyph: false; dark-control: true; text-size: 13px; side-padding: 7px;
+            clicked => { root.dismissed(); }
+        }
+        GlassButton {
+            x: parent.width - 104px; y: parent.height - 46px; width: 88px; height: 34px;
+            label: "Apply"; show-glyph: false; subtle-glass: true; text-size: 13px;
+            clicked => {
+                root.error = root.apply(root.draft);
+                if root.error == "" { root.dismissed(); }
+            }
+        }
+    }
+    if root.picker-field > 0 : ToolColorPicker {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        label: root.picker-field == 1 ? "Text color" : root.picker-field == 2 ? "Background color" : "Color to remove";
+        initial-color: root.picker-field == 1 ? root.draft.text-color
+            : root.picker-field == 2 ? root.draft.band-color : root.draft.key-color;
+        swatch(value) => { return root.swatch(value); }
+        read-color(value) => { return root.read-color(value); }
+        format-color(value) => { return root.format-color(value); }
+        save-color(value) => { return root.save-color(value); }
+        accepted(value) => {
+            if root.picker-field == 1 { root.draft.text-color = value; }
+            else if root.picker-field == 2 { root.draft.band-color = value; }
+            else { root.draft.key-color = value; }
+            root.picker-field = 0;
+        }
+        dismissed => { root.picker-field = 0; }
+    }
+}

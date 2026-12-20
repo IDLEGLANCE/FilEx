@@ -1,0 +1,339 @@
+import { GlassButton } from "components.slint";
+import { GlassPalette, GlassSurface } from "glass-palette.slint";
+import { Appearance } from "appearance-model.slint";
+import { DropdownWindowSize } from "dropdown-popup.slint";
+import { FormatGroup, FormatOption, FormatPicker } from "format-picker.slint";
+import { ListView } from "std-widgets.slint";
+import { PressSpring } from "interaction-outline.slint";
+
+export struct FileItem {
+    name: string,
+    location: string,
+    detail: string,
+    index: int,
+    group-index: int,
+    heading: bool,
+    options: [FormatOption],
+    target-override: FormatOption,
+}
+
+component IntakeBorder inherits Path {
+    in property <length> radius;
+    private property <float> inset: self.stroke-width / 2px;
+    private property <float> corner: max(0, self.radius / 1px - self.inset);
+    private property <float> right-edge: self.viewbox-width - self.inset;
+    private property <float> bottom-edge: self.viewbox-height - self.inset;
+
+    viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+    stroke-width: 1px;
+    MoveTo { x: root.inset + root.corner; y: root.inset; }
+    LineTo { x: root.right-edge - root.corner; y: root.inset; }
+    ArcTo { radius-x: root.corner; radius-y: root.corner; sweep: true; x: root.right-edge; y: root.inset + root.corner; }
+    LineTo { x: root.right-edge; y: root.bottom-edge - root.corner; }
+    ArcTo { radius-x: root.corner; radius-y: root.corner; sweep: true; x: root.right-edge - root.corner; y: root.bottom-edge; }
+    LineTo { x: root.inset + root.corner; y: root.bottom-edge; }
+    ArcTo { radius-x: root.corner; radius-y: root.corner; sweep: true; x: root.inset; y: root.bottom-edge - root.corner; }
+    LineTo { x: root.inset; y: root.inset + root.corner; }
+    ArcTo { radius-x: root.corner; radius-y: root.corner; sweep: true; x: root.inset + root.corner; y: root.inset; }
+    Close { }
+}
+
+export component FileIntake inherits Rectangle {
+    in property <float> scale: 1;
+    in property <string> prompt-title: "Drag & Drop Files Here";
+    in property <bool> preview-open: false;
+    in property <DropdownWindowSize> dropdown-window-size;
+    in property <[FileItem]> files;
+    in property <[FormatGroup]> format-groups;
+    in property <int> selected-count;
+    in property <length> menu-bottom-limit;
+    in property <bool> picking-enabled;
+    in property <bool> dialog-open;
+    in property <bool> drag-hover;
+    in property <bool> checking;
+    in property <bool> block-intake: false;
+    callback browse-files();
+    pure callback can-drop-files(data-transfer) -> bool;
+    callback files-dropped(data-transfer);
+    callback remove-file(int);
+    callback clear-files();
+    callback choose-group-format(int, string);
+    callback choose-file-format(int, string);
+    private property <bool> has-drag: root.drag-hover || drop-zone.has-drag;
+    private property <bool> is-empty: root.files.length == 0 && !root.preview-open;
+    private property <bool> keyboard-focus-visible: true;
+    private property <bool> solid-outline: root.has-drag || empty-hit.has-hover
+        || (empty-focus.has-focus && root.keyboard-focus-visible);
+    private property <float> outline-opacity: root.is-empty && root.solid-outline ? 1 : 0;
+    animate outline-opacity { duration: 165ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+    private property <length> list-left-inset: 25px * root.scale - 4px;
+    private property <length> list-right-inset: max(20px, 25px * root.scale - 1px);
+    private property <length> list-content-width: root.width - root.list-left-inset - root.list-right-inset;
+    private property <float> prompt-opacity: root.is-empty ? 1 : 0;
+    private property <float> list-opacity: root.is-empty ? 0 : 1;
+    animate prompt-opacity { duration: 130ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+    animate list-opacity { duration: 200ms; delay: 60ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+    private property <[image]> group-icons: [
+        @image-url("assets/image.svg"),
+        @image-url("assets/video.svg"),
+        @image-url("assets/waveform.svg")
+    ];
+
+    border-radius: 26px * root.scale;
+    motion := PressSpring { strength: 0.006; }
+    surface := Rectangle {
+        x: 0px; y: 0px;
+        transform-origin: {x: self.width / 2, y: self.height / 2};
+        transform-scale-x: 100% * motion.factor;
+        transform-scale-y: 100% * motion.factor;
+        GlassSurface {
+            border-radius: root.border-radius;
+            clip-optics: true;
+            tint: root.has-drag ? #393939a6 : root.is-empty && empty-hit.has-hover
+                ? #262626a6 : GlassPalette.panel;
+            rim: root.is-empty ? transparent : GlassPalette.rim;
+            flat-fill: root.has-drag ? #303030 : GlassPalette.flat-panel;
+            flat-rim: root.is-empty ? transparent : #393939;
+            highlight: root.has-drag ? 0.28 : 0;
+            animate highlight { duration: 180ms; enabled: Appearance.motion-enabled; }
+        }
+        IntakeBorder {
+            visible: root.prompt-opacity > 0 && !root.solid-outline && root.outline-opacity < 0.01;
+            opacity: root.prompt-opacity;
+            width: parent.width; height: parent.height;
+            radius: root.border-radius;
+            stroke: Appearance.glass-enabled ? @linear-gradient(135deg, #f1f1f180, #dcdcdc32 42%, #f0f0f0a6) : #77777e;
+            stroke-dash-array: [5px, 5px];
+        }
+        IntakeBorder {
+            visible: root.outline-opacity > 0 && root.prompt-opacity > 0;
+            opacity: root.outline-opacity * root.prompt-opacity;
+            width: parent.width; height: parent.height;
+            radius: root.border-radius;
+            stroke-width: root.has-drag ? 1.5px : 1px;
+            stroke: root.has-drag ? #f1f1f1 : #c7c7c9;
+        }
+
+        Rectangle {
+            private property <length> content-top: (self.height - 182px * root.scale) / 2;
+            visible: root.prompt-opacity > 0;
+            opacity: root.prompt-opacity;
+            accessible-role: button;
+            accessible-label: "Add files";
+            accessible-enabled: root.is-empty && !root.dialog-open && !root.block-intake;
+            accessible-action-default => { if root.is-empty && !root.dialog-open && !root.block-intake { motion.tap(); root.browse-files(); } }
+            border-radius: root.border-radius;
+            background: empty-hit.pressed ? #ffffff0a : transparent;
+            Image {
+                x: (parent.width - self.width) / 2;
+                y: parent.content-top;
+                width: 69px * root.scale; height: 84px * root.scale;
+                source: @image-url("assets/file-convert.svg");
+                opacity: empty-hit.has-hover || root.has-drag ? 1 : 0.88;
+            }
+            Text {
+                x: 0px; y: parent.content-top + 97px * root.scale;
+                width: parent.width; height: 38px * root.scale;
+                text: root.has-drag ? "Release to add your files" : root.checking ? "Checking files…" : root.prompt-title;
+                font-size: 28px * root.scale;
+                font-weight: 600;
+                color: #d5d5d5;
+                horizontal-alignment: center;
+            }
+            Text {
+                x: 0px; y: parent.content-top + 144px * root.scale;
+                width: parent.width; height: 38px * root.scale;
+                text: root.dialog-open ? "Choose files in the open dialog" : "or click to browse";
+                font-size: 21px * root.scale;
+                color: #a4a4a4;
+                horizontal-alignment: center;
+            }
+        }
+
+        if root.files.length > 0 : Rectangle {
+            opacity: root.list-opacity;
+            Text {
+                x: root.list-left-inset; y: 19px * root.scale;
+                width: add-files.x - self.x - 12px; height: 30px * root.scale;
+                text: root.selected-count == 1 ? "1 file selected" : "\{root.selected-count} files selected";
+                font-size: 21px * root.scale;
+                font-weight: 600;
+                color: #dedede;
+                vertical-alignment: center;
+            }
+            add-files := GlassButton {
+                x: clear-selection.x - self.width - 13px * root.scale; y: 15px * root.scale;
+                width: 160px * root.scale; height: 38px * root.scale;
+                label: "Add files"; glyph: @image-url("assets/plus.svg");
+                dark-control: true;
+                scale: root.scale; text-size: 17px * root.scale;
+                enabled: !root.dialog-open;
+                clicked => { root.browse-files(); }
+            }
+            clear-selection := GlassButton {
+                x: parent.width - root.list-right-inset - self.width; y: 15px * root.scale;
+                width: 122px * root.scale; height: 38px * root.scale;
+                label: "Clear"; glyph: @image-url("assets/close.svg");
+                dark-control: true;
+                accessible-label: "Clear file selection";
+                enabled: !root.dialog-open;
+                scale: root.scale; text-size: 17px * root.scale;
+                clicked => { root.clear-files(); }
+            }
+            Rectangle {
+                x: root.list-left-inset; y: 68px * root.scale;
+                width: root.list-content-width; height: 1px;
+                background: #ffffff12;
+            }
+            file-list := ListView {
+                x: root.list-left-inset; y: 79px * root.scale;
+                // Keep the 14 px hover track outside the shared row edge.
+                width: parent.width - self.x - 2px;
+                height: parent.height - 95px * root.scale;
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                for file in root.files : row := Rectangle {
+                    height: 66px * root.scale;
+                    private property <FormatGroup> group: file.group-index < 0 ? {} : root.format-groups[file.group-index];
+                    if file.heading : Rectangle {
+                        x: 0px; y: 5px;
+                        width: root.list-content-width; height: parent.height - 10px;
+                        background: @linear-gradient(180deg, #ffffff0a, #ffffff04);
+                        border-radius: 10px;
+                        border-width: 1px;
+                        border-color: #ffffff12;
+                        Image {
+                            x: 12px; y: (parent.height - self.height) / 2;
+                            width: 19px; height: 19px;
+                            source: file.group-index < 0 ? @image-url("assets/file-convert.svg") : root.group-icons[file.group-index];
+                            colorize: file.group-index < 0 ? #d7bd93 : #b6bec2;
+                        }
+                        Text {
+                            x: 48px * root.scale; height: parent.height;
+                            vertical-alignment: center;
+                            text: file.group-index < 0 ? "Unsupported files" : "\{row.group.label} · \{row.group.count}";
+                            color: file.group-index < 0 ? #d7bd93 : #e4e4e4;
+                            font-weight: 600; font-size: 16px;
+                        }
+                        if file.group-index >= 0 : FormatPicker {
+                            x: parent.width - self.width - 7px;
+                            y: (parent.height - self.height) / 2;
+                            width: 216px; height: 35px;
+                            dropdown-window-size: root.dropdown-window-size;
+                            menu-bottom-limit: root.menu-bottom-limit;
+                            options: row.group.options;
+                            target: row.group.target;
+                            scale: root.scale;
+                            prefix: "Default"; show-glyph: false;
+                            side-padding: 12px;
+                            enabled: root.picking-enabled;
+                            accessible-label: row.group.label + " default format: " + self.label;
+                            chosen(id) => { root.choose-group-format(file.group-index, id); }
+                        }
+                    }
+                    if !file.heading : file-card := Rectangle {
+                        private property <bool> has-target: file.options.length > 0;
+                        private property <bool> overridden: file.target-override.id != "";
+                        private property <length> chip-width: 188px;
+                        private property <length> trailing-space: self.has-target ? self.chip-width + 60px : 54px;
+                        x: 0px; y: 1px;
+                        width: root.list-content-width; height: parent.height - 2px;
+                        background: #ffffff06;
+                        border-radius: 7px;
+                        Image {
+                            x: 9px * root.scale; y: 16px * root.scale;
+                            width: 25px * root.scale; height: 31px * root.scale;
+                            source: @image-url("assets/file-convert.svg");
+                            opacity: 0.7;
+                        }
+                        Text {
+                            x: 48px * root.scale; y: 6px * root.scale;
+                            width: parent.width - self.x - parent.trailing-space;
+                            height: 27px * root.scale;
+                            text: file.name;
+                            overflow: elide;
+                            font-size: 19px * root.scale;
+                            font-weight: 500;
+                            color: #dedede;
+                        }
+                        Text {
+                            x: 48px * root.scale; y: 36px * root.scale;
+                            width: parent.width - self.x - parent.trailing-space;
+                            text: file.detail + "  ·  " + file.location;
+                            overflow: elide;
+                            font-size: 14px * root.scale;
+                            color: file.group-index < 0 ? #d7bd93 : #a0a0a0;
+                        }
+                        if file-card.has-target : FormatPicker {
+                            x: parent.width - self.width - 48px;
+                            y: (parent.height - self.height) / 2;
+                            width: parent.chip-width; height: 34px;
+                            border-radius: 12px;
+                            dropdown-window-size: root.dropdown-window-size;
+                            menu-bottom-limit: root.menu-bottom-limit;
+                            options: file.options;
+                            target: parent.overridden ? file.target-override : row.group.target;
+                            inherited-label: root.selected-count > 1
+                                ? "Group default · " + row.group.target.label
+                                : parent.overridden ? "Use default · " + row.group.target.label : "";
+                            using-inherited-format: !parent.overridden && root.selected-count > 1;
+                            prefix: self.using-inherited-format ? "Default" : "";
+                            show-glyph: false;
+                            side-padding: 9px;
+                            scale: root.scale;
+                            selected: parent.overridden;
+                            enabled: root.picking-enabled;
+                            accessible-label: "Output format for " + file.name + ": " + self.label
+                                + (self.using-inherited-format ? " (group default)" : "");
+                            chosen(id) => { root.choose-file-format(file.index, id); }
+                        }
+                        GlassButton {
+                            x: parent.width - 41px;
+                            y: (parent.height - self.height) / 2;
+                            width: 34px; height: 34px;
+                            border-radius: 12px;
+                            glyph: @image-url("assets/close.svg");
+                            icon-only: true; scale: root.scale;
+                            dark-control: true;
+                            accessible-label: "Remove \{file.name} from selection";
+                            enabled: !root.dialog-open;
+                            clicked => { root.remove-file(file.index); }
+                        }
+                    }
+                }
+            }
+        }
+
+    }
+    // Keep pointer capture outside the deformed surface, including edge clicks.
+    empty-focus := FocusScope {
+        enabled: root.is-empty && !root.dialog-open && !root.block-intake;
+        focus-changed-event => { if !self.has-focus { root.keyboard-focus-visible = true; } }
+        key-pressed(event) => {
+            if root.is-empty && !root.dialog-open && (event.text == "\n" || event.text == " ") {
+                root.keyboard-focus-visible = true;
+                motion.tap();
+                root.browse-files();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    empty-hit := TouchArea {
+        enabled: root.is-empty && !root.dialog-open && !root.block-intake;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == down && event.button == left {
+                motion.press();
+            } else if event.kind == up || event.kind == cancel { motion.release(); }
+        }
+        clicked => { root.keyboard-focus-visible = false; empty-focus.focus(); root.browse-files(); }
+    }
+    drop-zone := DropArea {
+        enabled: !root.dialog-open && !root.block-intake;
+        can-drop(event) => { return root.can-drop-files(event.data) ? DragAction.copy : DragAction.none; }
+        dropped(event) => {
+            root.files-dropped(event.data);
+            return DragAction.copy;
+        }
+    }
+}

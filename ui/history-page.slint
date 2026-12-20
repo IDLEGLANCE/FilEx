@@ -1,0 +1,276 @@
+import { GlassButton } from "components.slint";
+import { GlassSurface } from "glass-palette.slint";
+import { SettingsChoice } from "settings-controls.slint";
+import { DropdownPopup, DropdownWindowSize } from "dropdown-popup.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Appearance } from "appearance-model.slint";
+
+// status: 0 done, 1 skipped, 2 failed, 3 cancelled
+export struct HistoryRow {
+    title: string,
+    meta: string,
+    when: string,
+    status: int,
+    has-output: bool,
+    missing: bool,
+}
+
+export global History {
+    in property <[HistoryRow]> rows;
+    in property <int> total;
+    // No tool selected means all tools.
+    in-out property <bool> filter-convert: false;
+    in-out property <bool> filter-compress: false;
+    in-out property <bool> filter-metadata: false;
+    out property <bool> filtering-tools: self.filter-convert || self.filter-compress || self.filter-metadata;
+    in-out property <int> status-filter: 0;
+    in-out property <string> search;
+    in property <string> notice;
+    in property <int> notice-count;
+    callback refresh();
+    callback show-in-folder(int);
+    callback open-file(int);
+    callback repeat(int);
+    callback remove(int);
+    callback clear();
+}
+
+component HistoryItem inherits Rectangle {
+    in property <HistoryRow> entry;
+    in property <int> index;
+    in property <float> scale: 1;
+    callback show-in-folder();
+    callback open-file();
+    callback repeat();
+    callback remove();
+    height: 72px;
+    border-radius: 12px;
+    background: mod(root.index, 2) == 0 ? #ffffff0d : #ffffff06;
+    private property <color> tone: root.entry.status == 2 ? #f0c4ae : root.entry.status == 0 ? #dcdcdc : #aaaaaa;
+    private property <length> buttons-width: 62px + 52px + 62px + 30px + 3 * 6px;
+
+    Text {
+        x: 14px; y: 7px; width: parent.width - self.x - root.buttons-width - 24px; height: 22px;
+        text: root.entry.title; color: #ededed; font-size: 15px; font-weight: 600;
+        vertical-alignment: center; overflow: elide;
+    }
+    Text {
+        x: 14px; y: 30px; width: parent.width - self.x - root.buttons-width - 24px; height: 20px;
+        text: root.entry.meta; color: root.tone; font-size: 13px;
+        vertical-alignment: center; overflow: elide;
+    }
+    Text {
+        x: 14px; y: 50px; width: parent.width - self.x - root.buttons-width - 24px; height: 16px;
+        text: root.entry.when; color: #8d9497; font-size: 12px;
+        vertical-alignment: center; overflow: elide;
+    }
+    folder := GlassButton {
+        x: parent.width - 12px - root.buttons-width; y: (parent.height - self.height) / 2;
+        width: 62px; height: 30px; border-radius: 11px; scale: root.scale;
+        label: "Folder"; show-glyph: false; dark-control: true; text-size: 13px; side-padding: 6px;
+        enabled: !root.entry.missing;
+        accessible-label: "Show " + root.entry.title + " in its folder";
+        clicked => { root.show-in-folder(); }
+    }
+    open := GlassButton {
+        x: folder.x + folder.width + 6px; y: folder.y;
+        width: 52px; height: 30px; border-radius: 11px; scale: root.scale;
+        label: "Open"; show-glyph: false; dark-control: true; text-size: 13px; side-padding: 6px;
+        enabled: root.entry.has-output;
+        accessible-label: "Open the result of " + root.entry.title;
+        clicked => { root.open-file(); }
+    }
+    repeat := GlassButton {
+        x: open.x + open.width + 6px; y: folder.y;
+        width: 62px; height: 30px; border-radius: 11px; scale: root.scale;
+        label: "Repeat"; show-glyph: false; dark-control: true; text-size: 13px; side-padding: 6px;
+        accessible-label: "Repeat " + root.entry.title;
+        clicked => { root.repeat(); }
+    }
+    GlassButton {
+        x: repeat.x + repeat.width + 6px; y: folder.y;
+        width: 30px; height: 30px; border-radius: 11px; scale: root.scale;
+        label: "Remove from history"; glyph: @image-url("assets/close.svg"); icon-only: true; dark-control: true;
+        accessible-label: "Remove " + root.entry.title + " from history";
+        clicked => { root.remove(); }
+    }
+}
+
+// Filter icon that opens a menu where several tools can be ticked at once.
+component ToolFilterMenu inherits GlassButton {
+    in property <DropdownWindowSize> dropdown-window-size;
+    in property <length> menu-bottom-limit;
+    callback changed();
+    private property <length> row-height: 36px;
+    private property <length> menu-width: 190px;
+    width: 42px; height: 42px; border-radius: 12px;
+    icon-only: true; dark-control: true; glyph: @image-url("assets/filter.svg");
+    selected: History.filtering-tools;
+    accessible-label: "Filter by tool";
+    clicked => { if !options.is-open { options.show(); } }
+
+    options := DropdownPopup {
+        window-size: root.dropdown-window-size;
+        // Right-align the wider menu with the button.
+        anchor: {x: root.absolute-position.x + root.width - root.menu-width, y: root.absolute-position.y, width: root.menu-width, height: root.height};
+        bottom-limit: root.menu-bottom-limit;
+        menu-height: 4 * root.row-height + 10px;
+        menu-radius: 12px;
+        static-surface: true;
+        dismissed => { options.close(); }
+        Rectangle {
+            for name[index] in ["All", "Convert", "Compress", "Metadata"] : GlassButton {
+                x: 3px; y: 5px + index * root.row-height;
+                width: parent.width - 6px; height: root.row-height - 1px;
+                border-radius: 8px; label: name; text-size: 16px;
+                show-glyph: false; side-padding: 14px;
+                quiet: true; align-left: true; menu-selection: true;
+                selected: index == 0 ? !History.filtering-tools
+                    : index == 1 ? History.filter-convert
+                    : index == 2 ? History.filter-compress : History.filter-metadata;
+                accessible-label: name;
+                clicked => {
+                    if index == 0 {
+                        History.filter-convert = false; History.filter-compress = false; History.filter-metadata = false;
+                    } else if index == 1 { History.filter-convert = !History.filter-convert; }
+                    else if index == 2 { History.filter-compress = !History.filter-compress; }
+                    else { History.filter-metadata = !History.filter-metadata; }
+                    root.changed();
+                }
+            }
+        }
+    }
+}
+
+export component HistoryPage inherits Rectangle {
+    in property <float> scale: 1;
+    in property <DropdownWindowSize> dropdown-window-size;
+    in property <bool> recording: true;
+    in property <bool> enabled: true;
+    private property <float> s: root.scale;
+    private property <bool> confirm-clear: false;
+    private property <bool> notice-visible: false;
+    changed-notice := Timer {
+        interval: 4s; running: root.notice-visible;
+        triggered => { root.notice-visible = false; }
+    }
+    // Every new notice reopens the bar and restarts the timer.
+    private property <int> seen-count: History.notice-count;
+    changed seen-count => { root.notice-visible = true; changed-notice.restart(); }
+    init => { History.refresh(); }
+
+    panel := Rectangle {
+        // Same frame as the file list in the Convert tab.
+        x: 0px; y: -5px;
+        width: parent.width; height: parent.height - self.y;
+        border-radius: 26px * root.s;
+        GlassSurface { border-radius: parent.border-radius; clip-optics: true; }
+
+        search := Rectangle {
+            x: 16px; y: 12px; width: parent.width - 32px - 160px - 42px - 130px - 3 * 10px; height: 42px;
+            border-radius: 12px; border-width: 1px;
+            border-color: input.has-focus ? #ffffff48 : #ffffff21;
+            background: #181818dd;
+            clip: true;
+            animate border-color { duration: 130ms; enabled: Appearance.motion-enabled; }
+            if input.text == "" : Text {
+                x: 14px; width: parent.width - 28px; height: parent.height;
+                text: "Search files"; color: #919191; font-size: 15px;
+                vertical-alignment: center; overflow: elide;
+            }
+            input := TextInput {
+                x: 14px; width: parent.width - 28px; height: parent.height;
+                text: History.search; font-size: 15px; color: #e4e4e4;
+                accessible-label: "Search history";
+                vertical-alignment: center; single-line: true;
+                selection-background-color: #ffffff38; selection-foreground-color: #ffffff;
+                edited => { History.search = self.text; root.confirm-clear = false; History.refresh(); list.content-y = 0px; }
+            }
+        }
+        SettingsChoice {
+            x: search.x + search.width + 10px; y: search.y; width: 160px; height: 42px;
+            scale: root.s; enabled: root.enabled;
+            setting-name: "Status filter"; prefix: "Status";
+            choices: ["All", "Done", "Skipped", "Failed", "Cancelled"];
+            label: self.choices[History.status-filter]; current-index: History.status-filter;
+            static-menu-surface: true;
+            dropdown-window-size: root.dropdown-window-size;
+            menu-bottom-limit: root.absolute-position.y + root.height;
+            chosen(index) => { History.status-filter = index; root.confirm-clear = false; History.refresh(); list.content-y = 0px; }
+        }
+        ToolFilterMenu {
+            x: search.x + search.width + 10px + 160px + 10px; y: search.y;
+            scale: root.s; enabled: root.enabled;
+            dropdown-window-size: root.dropdown-window-size;
+            menu-bottom-limit: root.absolute-position.y + root.height;
+            changed => { root.confirm-clear = false; History.refresh(); list.content-y = 0px; }
+        }
+        clear := GlassButton {
+            x: parent.width - 16px - self.width; y: search.y; width: 130px; height: 42px; border-radius: 12px;
+            scale: root.s; show-glyph: false; dark-control: true; text-size: 15px; side-padding: 8px;
+            label: root.confirm-clear ? "Confirm clear" : "Clear history";
+            selected: root.confirm-clear;
+            enabled: root.enabled && History.total > 0;
+            clicked => {
+                if root.confirm-clear { root.confirm-clear = false; History.clear(); }
+                else { root.confirm-clear = true; }
+            }
+        }
+        Timer {
+            interval: 3s; running: root.confirm-clear;
+            triggered => { root.confirm-clear = false; }
+        }
+        Rectangle { x: 16px; y: search.y + search.height + 10px; width: parent.width - 32px; height: 1px; background: #ffffff19; }
+
+        list := ScrollView {
+            x: 16px; y: 68px; width: parent.width - 23px; height: parent.height - self.y - 36px;
+            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+            vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+            content-width: self.width;
+            content-height: max(self.height, History.rows.length * 78px);
+            for row[index] in History.rows : HistoryItem {
+                x: 0px; y: index * 78px; width: list.content-width - 14px;
+                entry: row; index: index; scale: root.s;
+                show-in-folder => { History.show-in-folder(index); }
+                open-file => { History.open-file(index); }
+                repeat => { if root.enabled { History.repeat(index); } }
+                remove => { History.remove(index); }
+            }
+        }
+        Text {
+            x: 18px; y: parent.height - 28px; width: parent.width - 36px; height: 20px;
+            text: "Showing \{History.rows.length} of \{History.total} · Stored only on this device";
+            color: #727f84; font-size: 13px; vertical-alignment: center; overflow: elide;
+            opacity: 1 - notice.progress;
+            visible: self.opacity > 0.01;
+        }
+        // Short notice that slides in over the bottom of the tile, e.g. when a file was moved.
+        notice := Rectangle {
+            out property <float> progress: root.notice-visible ? 1 : 0;
+            animate progress { duration: 220ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+            x: 16px; width: parent.width - 32px; height: 38px;
+            y: parent.height - 56px + 18px * (1 - self.progress);
+            visible: self.progress > 0.01;
+            opacity: self.progress;
+            border-radius: 12px; border-width: 1px; border-color: #ffffff2a;
+            background: #202020f2;
+            accessible-role: text;
+            accessible-label: History.notice;
+            Text {
+                x: 14px; width: parent.width - 28px; height: parent.height;
+                text: History.notice; color: #e6e6e6; font-size: 14px;
+                vertical-alignment: center; overflow: elide;
+            }
+            TouchArea { clicked => { root.notice-visible = false; } }
+        }
+        if History.rows.length == 0 : Text {
+            x: 16px; y: list.y; width: list.width; height: list.height;
+            text: History.total == 0
+                ? (root.recording ? "Nothing here yet. Finished files will appear in this list."
+                    : "History is turned off. Turn on Keep history in Settings > Files & output.")
+                : "No entries match your search or filter.";
+            color: #c9c9c9; font-size: 15px; wrap: word-wrap;
+            vertical-alignment: center; horizontal-alignment: center;
+        }
+    }
+}

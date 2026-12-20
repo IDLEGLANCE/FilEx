@@ -1,0 +1,306 @@
+import { GlassButton } from "components.slint";
+import { GlassPalette, GlassSurface } from "glass-palette.slint";
+import { DropdownHover, DropdownPopup, DropdownScrollHints, DropdownWindowSize } from "dropdown-popup.slint";
+import { PressSpring } from "interaction-outline.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Appearance } from "appearance-model.slint";
+
+export component CategoryBar inherits Rectangle {
+    in property <[string]> titles;
+    in property <[length]> width-adjustments;
+    in property <float> scale: 1;
+    in property <int> active;
+    in property <bool> static-background: false;
+    callback chosen(int);
+    height: 42px;
+    border-radius: 15px;
+    GlassSurface {
+        border-radius: parent.border-radius; clip-optics: true;
+        backdrop-opacity: root.static-background ? 0 : 0.93;
+        tint: root.static-background ? #242424 : GlassPalette.panel;
+    }
+    HorizontalLayout {
+        padding: 4px; spacing: 3px;
+        for title[index] in root.titles : GlassButton {
+            horizontal-stretch: 1;
+            width: (root.width - 8px - 3px * (root.titles.length - 1)) / max(1, root.titles.length)
+                + (index < root.width-adjustments.length ? root.width-adjustments[index] : 0px);
+            border-radius: 11px;
+            label: title; show-glyph: false; side-padding: 5px;
+            text-size: 14px; scale: root.scale;
+            selected: index == root.active; quiet: true;
+            clicked => { root.chosen(index); }
+        }
+    }
+}
+
+export component SettingsRow inherits Rectangle {
+    in property <float> scale: 1;
+    in property <string> label;
+    in property <string> hint;
+    in property <length> trailing-space: 80px * root.scale;
+    min-height: 76px * root.scale;
+    preferred-height: self.min-height;
+    vertical-stretch: 1;
+    Text {
+        x: 0px; y: root.hint == "" ? (parent.height - self.height) / 2 : 7px * root.scale;
+        width: parent.width - root.trailing-space;
+        height: 28px * root.scale; text: root.label;
+        color: #dedfe0; font-size: 18px * root.scale; font-weight: 500;
+        vertical-alignment: center; overflow: elide;
+    }
+    if root.hint != "" : Text {
+        x: 0px; y: 36px * root.scale; width: parent.width - root.trailing-space;
+        height: 37px * root.scale;
+        text: root.hint; color: #a4aaad; font-size: 15px * root.scale;
+        wrap: word-wrap; overflow: elide;
+        accessible-label: root.hint;
+    }
+    @children
+    Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: #ffffff09; }
+}
+
+export component SettingsChoice inherits GlassButton {
+    in property <[string]> choices;
+    in property <int> current-index;
+    in property <string> setting-name;
+    in property <DropdownWindowSize> dropdown-window-size;
+    in property <length> menu-bottom-limit;
+    in property <bool> static-menu-surface: false;
+    private property <int> highlighted: root.current-index;
+    private property <int> pending-index: -1;
+    private property <length> row-height: 36px;
+    private property <length> choices-height: root.choices.length * root.row-height;
+    private property <length> visible-height: min(root.choices-height, 6 * root.row-height);
+    private property <length> menu-height: root.visible-height + 10px;
+    callback chosen(int);
+    width: 208px * root.scale; height: 42px * root.scale;
+    border-radius: 12px * root.scale;
+    dropdown: true; text-size: 17px * root.scale; show-glyph: false;
+    side-padding: 14px * root.scale;
+    accessible-label: root.setting-name + ": " + root.label;
+    clicked => {
+        if root.choices.length > 0 && !options.is-open {
+            root.highlighted = root.current-index;
+            root.pending-index = -1;
+            options.show();
+        }
+    }
+
+    options := DropdownPopup {
+        window-size: root.dropdown-window-size;
+        anchor: {x: root.absolute-position.x, y: root.absolute-position.y, width: root.width, height: root.height};
+        bottom-limit: root.menu-bottom-limit;
+        menu-height: root.menu-height;
+        menu-radius: 12px * root.scale;
+        static-surface: root.static-menu-surface;
+        forward-focus: menu-focus;
+        dismissed => {
+            let index = root.pending-index;
+            options.close();
+            if index >= 0 { root.chosen(index); }
+        }
+        menu-focus := FocusScope {
+            function reveal-option(index: int) {
+                root.highlighted = clamp(index, 0, root.choices.length - 1);
+                let top = root.highlighted * root.row-height;
+                let offset = clamp(rows.content-y, -top, rows.height - top - root.row-height);
+                rows.content-y = clamp(offset, rows.height - root.choices-height, 0px);
+            }
+            function move-highlight(index: int) {
+                self.reveal-option(index);
+                hover-surface.keyboard-row(root.highlighted);
+            }
+            focus-changed-event => {
+                if self.has-focus { self.reveal-option(root.highlighted); }
+            }
+            key-pressed(event) => {
+                if options.closing { return accept; }
+                if event.text == Key.Escape { options.dismiss(); return accept; }
+                if event.text == Key.DownArrow { self.move-highlight(root.highlighted + 1); return accept; }
+                if event.text == Key.UpArrow { self.move-highlight(root.highlighted - 1); return accept; }
+                if event.text == Key.Home { self.move-highlight(0); return accept; }
+                if event.text == Key.End { self.move-highlight(root.choices.length - 1); return accept; }
+                if event.text == "\n" { root.pending-index = root.highlighted; options.dismiss(); return accept; }
+                return reject;
+            }
+            Rectangle {
+                hover-surface := DropdownHover {
+                    x: rows.x; y: rows.y; width: rows.width;
+                    row-height: root.row-height; option-count: root.choices.length;
+                    viewport-height: rows.height; scroll-offset: rows.content-y;
+                }
+                rows := ScrollView {
+                    x: 3px; y: 5px; width: parent.width - 6px; height: root.visible-height;
+                    horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                    vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+                    content-width: self.width; content-height: root.choices-height;
+                    for value[index] in root.choices : GlassButton {
+                        x: 0px; y: index * root.row-height;
+                        width: rows.width; height: root.row-height - 1px;
+                        border-radius: 8px; label: value;
+                        text-size: 16px * root.scale; scale: root.scale;
+                        show-glyph: false; side-padding: 14px;
+                        selected: index == root.current-index;
+                        quiet: true; align-left: true; menu-selection: true;
+                        changed hovered => { hover-surface.pointer-row(index, self.hovered); }
+                        clicked => { if !options.closing { root.pending-index = index; options.dismiss(); } }
+                    }
+                }
+                DropdownScrollHints {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    viewport-height: root.visible-height;
+                    top-padding: rows.y; bottom-padding: self.height - rows.y - self.viewport-height;
+                    content-height: rows.content-height; scroll-offset: rows.content-y;
+                }
+            }
+        }
+    }
+}
+
+export component ToggleSurface inherits Rectangle {
+    in property <float> scale: 1;
+    in property <bool> checked;
+    in property <bool> keyboard-focused;
+    in property <float> press-depth;
+    in property <bool> dragging;
+    in property <float> drag-position;
+    private property <float> travel: root.dragging ? root.drag-position : root.checked ? 1 : 0;
+    out property <float> position: clamp(root.travel, 0, 1);
+    out property <length> travel-width: root.width - 2 * root.inset - root.grip-width;
+    private property <float> stretch: Appearance.glass-enabled && Appearance.motion-enabled
+        ? max(root.press-depth, 4 * root.position * (1 - root.position)) : 0;
+    private property <length> inset: 3px * root.scale;
+    private property <length> grip-width: root.width * 0.55;
+
+    width: 64px * root.scale; height: 29px * root.scale;
+    border-radius: self.height / 2;
+    background: GlassPalette.toggle-track-off;
+    animate travel { duration: 250ms; easing: spring(0.61); enabled: Appearance.motion-enabled && !root.dragging; }
+
+    Rectangle {
+        border-radius: root.border-radius;
+        background: GlassPalette.toggle-track-on;
+        opacity: root.position;
+    }
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: root.keyboard-focused ? GlassPalette.keyboard-rim
+            : #ffffff.with-alpha(0.17 + 0.21 * root.position);
+    }
+
+    Rectangle {
+        x: root.inset + root.travel-width * root.position + (root.grip-width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: root.grip-width + 9px * root.scale * root.stretch;
+        height: root.height - 2 * root.inset + 5px * root.scale * root.stretch;
+        border-radius: self.height / 2;
+        clip: true;
+        // Keep the same silver material and let the switch track show through it.
+        Rectangle {
+            border-radius: parent.border-radius;
+            background: GlassPalette.toggle-grip;
+            opacity: 1 - 0.68 * root.stretch;
+        }
+        Rectangle {
+            x: 2px * root.scale; y: 1px * root.scale;
+            width: parent.width - 4px * root.scale; height: parent.height * 0.41;
+            border-radius: self.height / 2;
+            opacity: root.stretch;
+            background: @linear-gradient(180deg, #ffffff9e, #ffffff35 48%, #ffffff00);
+        }
+        Rectangle {
+            x: 2px * root.scale; y: parent.height - self.height - 1px * root.scale;
+            width: parent.width - 4px * root.scale; height: parent.height * 0.30;
+            border-radius: self.height / 2;
+            opacity: root.stretch;
+            background: @linear-gradient(180deg, #ffffff00, #ffffff4d);
+        }
+        Rectangle {
+            border-radius: parent.border-radius;
+            border-width: 1px;
+            border-color: GlassPalette.lens-rim;
+        }
+        Rectangle {
+            border-radius: parent.border-radius;
+            border-width: 1px;
+            opacity: 0.75 * root.stretch;
+            border-color: @linear-gradient(155deg, #ffffffad, #ffffff21 35%, #ffffff12 60%, #ffffff87);
+        }
+    }
+}
+
+export component SettingsToggle inherits Rectangle {
+    in property <float> scale: 1;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> label;
+    private property <bool> focus-visible: true;
+    private property <bool> pointer-held;
+    private property <bool> dragging;
+    private property <float> drag-start;
+    private property <float> drag-position;
+    callback toggled(bool);
+    width: surface.width; height: surface.height;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: checkbox; accessible-label: root.label;
+    accessible-checkable: true; accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { motion.tap(); root.toggled(!root.checked); } }
+    pure function position-at(x: length) -> float {
+        return clamp(root.drag-start + (x - hit.pressed-x) / surface.travel-width, 0, 1);
+    }
+    function release-pointer() {
+        motion.release();
+        root.pointer-held = false;
+        root.dragging = false;
+    }
+    changed enabled => { if !root.enabled { root.release-pointer(); } }
+
+    motion := PressSpring { }
+    surface := ToggleSurface {
+        scale: root.scale;
+        checked: root.checked;
+        keyboard-focused: focus.has-focus && root.focus-visible;
+        press-depth: motion.compression;
+        dragging: root.dragging;
+        drag-position: root.drag-position;
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-changed-event => { if !self.has-focus { root.focus-visible = true; } }
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.focus-visible = true;
+                motion.tap(); root.toggled(!root.checked); return accept;
+            }
+            return reject;
+        }
+    }
+    hit := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == down && event.button == left {
+                root.pointer-held = true;
+                root.drag-start = surface.position;
+                root.focus-visible = false;
+                focus.focus();
+                motion.press();
+            } else if event.kind == move && root.pointer-held && self.pressed
+                && (root.dragging || abs(self.mouse-x - self.pressed-x) >= 3px) {
+                root.drag-position = root.position-at(self.mouse-x);
+                root.dragging = true;
+            } else if event.kind == up && event.button == left && root.pointer-held {
+                let inside = self.mouse-x >= 0px && self.mouse-x < self.width
+                    && self.mouse-y >= 0px && self.mouse-y < self.height;
+                let next = root.dragging ? root.position-at(self.mouse-x) >= 0.5
+                    : inside ? !root.checked : root.checked;
+                if next != root.checked { root.toggled(next); }
+                root.release-pointer();
+            } else if event.kind == cancel {
+                root.release-pointer();
+            }
+        }
+    }
+}

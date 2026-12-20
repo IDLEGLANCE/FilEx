@@ -1,0 +1,248 @@
+import { PressSpring } from "interaction-outline.slint";
+import { GlassPalette, GlassSurface } from "glass-palette.slint";
+import { Appearance } from "appearance-model.slint";
+
+// Shared glass controls; actions are connected by their owning component.
+export component GlassButton inherits Rectangle {
+    in property <string> label;
+    in property <string> prefix;
+    in property <image> glyph;
+    in property <bool> selected: false;
+    in property <bool> primary: false;
+    in property <bool> dropdown: false;
+    in property <bool> dark-control: root.dropdown;
+    in property <bool> subtle-glass: false;
+    in property <bool> busy: false;
+    in property <int> progress: 0;
+    in property <bool> icon-only: false;
+    in property <bool> show-glyph: true;
+    in property <bool> quiet: false;
+    in property <bool> menu-selection: false;
+    out property <bool> hovered: hit.has-hover;
+    in property <bool> align-left: false;
+    in property <bool> enabled: true;
+    in property <float> scale: 1;
+    in property <length> text-size: 17px * root.scale;
+    in property <length> side-padding: root.icon-only ? 0px : 19px * root.scale;
+    private property <bool> focus-visible: true;
+    private property <float> wave-phase: 0;
+    changed busy => { root.wave-phase = 0; }
+    Timer {
+        interval: 20ms;
+        running: root.busy && Appearance.motion-enabled;
+        triggered => { root.wave-phase = mod(root.wave-phase + 0.012, 1); }
+    }
+    callback clicked();
+
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-label: root.prefix == "" ? root.label : root.prefix + ": " + root.label;
+    accessible-action-default => { root.activate(); }
+    opacity: root.enabled ? 1 : 0.45;
+    border-radius: root.selected ? self.height / 2 : 18px * root.scale;
+
+    motion := PressSpring { strength: root.dropdown || root.menu-selection ? 0 : 0.018; }
+    surface := Rectangle {
+        x: 0px; y: 0px;
+        transform-origin: {x: self.width / 2, y: self.height / 2};
+        transform-scale-x: 100% * motion.factor;
+        transform-scale-y: 100% * motion.factor;
+        border-radius: root.border-radius;
+        border-width: root.primary || root.subtle-glass || root.menu-selection
+            || (root.quiet && !hit.has-hover && !root.selected && !(focus.has-focus && root.focus-visible)) ? 0px : 1px;
+        border-color: focus.has-focus && root.focus-visible ? GlassPalette.keyboard-rim
+            : root.dark-control ? (root.selected || hit.has-hover ? #ffffff48 : #ffffff21)
+            : !Appearance.glass-enabled ? (root.selected || hit.has-hover ? #696969 : #414141)
+            : root.selected ? GlassPalette.lens-rim : hit.has-hover ? #ffffff45 : #ffffff26;
+        background: root.menu-selection ? (root.selected ? (Appearance.glass-enabled ? GlassPalette.dropdown-selected : #3a3a3a) : transparent)
+            : root.primary || root.subtle-glass ? transparent
+            : root.dark-control ? (hit.pressed ? #303030 : hit.has-hover ? #262626 : #181818dd)
+            : !Appearance.glass-enabled ? (root.selected || hit.has-hover ? #3a3a3a : root.quiet ? transparent : #292929)
+            : root.selected ? GlassPalette.lens
+            : hit.pressed ? #ffffff21 : hit.has-hover ? #ffffff19
+            : root.quiet ? transparent : #ffffff10;
+        drop-shadow-color: Appearance.glass-enabled && root.primary ? #00000050 : transparent;
+        drop-shadow-blur: 14px * root.scale;
+        animate background, border-color { duration: 130ms; enabled: Appearance.motion-enabled; }
+
+        if root.primary || root.subtle-glass : GlassSurface {
+            border-radius: root.border-radius;
+            tint: root.subtle-glass
+                ? (hit.pressed ? #ffffff12 : @linear-gradient(169deg, #ffffff25, #ffffff0a 60%, #ffffff16))
+                : hit.pressed ? #363636bd : GlassPalette.lens;
+            rim: focus.has-focus && root.focus-visible ? GlassPalette.keyboard-rim
+                : root.subtle-glass ? GlassPalette.rim : GlassPalette.lens-rim;
+            flat-fill: root.subtle-glass ? (hit.has-hover ? #393939 : #303030) : hit.has-hover ? #515151 : #414141;
+            flat-rim: focus.has-focus && root.focus-visible ? GlassPalette.keyboard-rim
+                : root.subtle-glass ? #4a4a4a : #6e6e6e;
+            backdrop-opacity: root.subtle-glass ? 0 : 0.93;
+            bend: 18; haze: 0.4;
+            highlight: root.subtle-glass ? (hit.has-hover ? 0.34 : 0.2) : hit.has-hover ? 0.53 : 0.28;
+            focus-x: Appearance.motion-enabled && hit.has-hover ? clamp(hit.mouse-x / root.width, 0.08, 0.92) : 0.33;
+            animate highlight { duration: 165ms; enabled: Appearance.motion-enabled; }
+            animate focus-x { duration: 135ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+        }
+
+        if root.busy : Rectangle {
+            border-radius: root.border-radius;
+            clip: true;
+            Rectangle {
+                x: 0px; y: 0px;
+                width: parent.width * clamp(root.progress, 0, 100) / 100;
+                height: parent.height;
+                background: @linear-gradient(175deg, #ffffff1e, #ffffff11 65%, #ffffff2d);
+            }
+            if Appearance.motion-enabled : Rectangle {
+                width: max(115px, parent.width * 0.54); height: parent.height;
+                x: (parent.width + self.width) * root.wave-phase - self.width;
+                y: 0px;
+                background: @linear-gradient(92deg, #ffffff00, #ffffff0f 30%, #ffffff55 58%, #ffffff76 71%, #ffffff28 87%, #ffffff00);
+                Rectangle {
+                    y: 2px; height: 2px;
+                    background: @linear-gradient(90deg, #ffffff00 20%, #ffffff79 66%, #ffffff00);
+                }
+            }
+        }
+
+        if root.menu-selection : Rectangle {
+            border-radius: root.border-radius;
+            border-width: 1px;
+            border-color: Appearance.glass-enabled ? GlassPalette.dropdown-selected-edge : #65656c;
+            opacity: root.selected ? 1 : 0;
+            animate opacity { duration: 130ms; enabled: Appearance.motion-enabled; }
+            Rectangle {
+                x: 3px; y: (parent.height - self.height) / 2;
+                width: 2px; height: min(16px, parent.height - 8px);
+                border-radius: 1px;
+                background: #dededecc;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: root.dropdown ? stretch : root.align-left ? start : center;
+            spacing: 13px * root.scale;
+            padding-left: root.side-padding;
+            padding-right: root.side-padding;
+            if root.show-glyph : Rectangle {
+                width: 25px * root.scale;
+                horizontal-stretch: 0;
+                Image {
+                    source: root.glyph;
+                    width: parent.width;
+                    height: 25px * root.scale;
+                    y: (parent.height - self.height) / 2;
+                    colorize: root.primary || root.selected || hit.has-hover ? #f5f5f5 : #cccccc;
+                }
+            }
+            if !root.icon-only : HorizontalLayout {
+                spacing: 6px * root.scale;
+                horizontal-stretch: root.dropdown ? 1 : 0;
+                if root.prefix != "" : Text {
+                    text: root.prefix + " ·";
+                    color: hit.has-hover ? #ababab : #919191;
+                    font-size: root.text-size;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+                Text {
+                    text: root.label;
+                    color: root.primary || root.selected || hit.has-hover ? #f6f6f6 : root.prefix != "" ? #e4e4e4 : #d1d1d1;
+                    font-size: root.text-size;
+                    font-weight: root.primary || root.selected ? 600 : root.prefix != "" ? 500 : 400;
+                    vertical-alignment: center;
+                    horizontal-stretch: root.dropdown ? 1 : 0;
+                    overflow: elide;
+                }
+            }
+            if root.dropdown : Rectangle {
+                width: 17px * root.scale;
+                horizontal-stretch: 0;
+                Image {
+                    source: @image-url("assets/chevron.svg");
+                    width: parent.width;
+                    height: 17px * root.scale;
+                    y: (parent.height - self.height) / 2;
+                    colorize: #d7d7d7;
+                }
+            }
+        }
+    }
+
+    function activate() {
+        if root.enabled {
+            root.focus-visible = true;
+            motion.tap();
+            root.clicked();
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-changed-event => { if !self.has-focus { root.focus-visible = true; } }
+        key-pressed(event) => {
+            if root.enabled && (event.text == "\n" || event.text == " ") {
+                root.activate();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == down && event.button == left {
+                root.focus-visible = false;
+                motion.press();
+            } else if event.kind == up || event.kind == cancel {
+                motion.release();
+            }
+        }
+        clicked => { focus.focus(); root.focus-visible = false; root.clicked(); }
+    }
+}
+
+export component WindowButton inherits Rectangle {
+    in property <image> glyph;
+    in property <string> label;
+    in property <float> scale: 1;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { motion.tap(); root.clicked(); }
+    border-radius: 10px * root.scale;
+    motion := PressSpring { }
+    surface := Rectangle {
+        x: 0px; y: 0px;
+        transform-origin: {x: self.width / 2, y: self.height / 2};
+        transform-scale-x: 100% * motion.factor;
+        transform-scale-y: 100% * motion.factor;
+        border-radius: root.border-radius;
+        GlassSurface {
+            border-radius: root.border-radius;
+            highlight: hit.pressed ? 0.25 : hit.has-hover ? 0.16 : 0;
+            animate highlight { duration: 120ms; enabled: Appearance.motion-enabled; }
+        }
+        Rectangle {
+            border-radius: root.border-radius;
+            background: hit.pressed ? #ffffff22 : hit.has-hover ? #ffffff12 : transparent;
+            animate background { duration: 120ms; enabled: Appearance.motion-enabled; }
+        }
+        Image {
+            source: root.glyph;
+            width: 20px * root.scale;
+            height: 20px * root.scale;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            colorize: hit.has-hover ? #ffffff : #bcbcbc;
+        }
+    }
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == down && event.button == left {
+                motion.press();
+            } else if event.kind == up || event.kind == cancel { motion.release(); }
+        }
+        clicked => { root.clicked(); }
+    }
+}

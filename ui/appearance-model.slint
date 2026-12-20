@@ -1,0 +1,13 @@
+export struct AppearanceOptions {
+    animations: bool,
+    liquid-glass: bool,
+}
+
+export global Appearance {
+    in-out property <AppearanceOptions> options: {
+        animations: true, liquid-glass: true,
+    };
+    out property <bool> motion-enabled: self.options.animations;
+    out property <bool> glass-enabled: self.options.liquid-glass;
+    callback save-options();
+}

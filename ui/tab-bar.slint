@@ -1,0 +1,297 @@
+import { PressSpring } from "interaction-outline.slint";
+import { GlassPalette, GlassSurface } from "glass-palette.slint";
+import { Appearance } from "appearance-model.slint";
+
+component TabLabel inherits Rectangle {
+    in property <string> label;
+    in property <image> glyph;
+    in property <bool> selected;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <bool> dragging;
+    in property <bool> show-title;
+    in property <float> scale: 1;
+    out property <bool> focused: keyboard.has-focus;
+    callback activated();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { keyboard.focus(); root.activated(); }
+    forward-focus: keyboard;
+    border-radius: self.height / 2;
+    // Focus only brightens the label; the shared pill supplies the outline.
+    background: root.dragging ? transparent : root.pressed ? #ffffff0a : root.hovered && !root.selected ? #ffffff05 : transparent;
+    animate background { duration: 120ms; enabled: Appearance.motion-enabled; }
+    private property <color> foreground: root.show-title || keyboard.has-focus ? #f5f5f5
+        : root.hovered ? #e8e8e8 : #c0c0c0;
+    private property <length> icon-size: (root.show-title ? 27px : 23px) * root.scale;
+    private property <length> label-gap: 10px * root.scale;
+    animate icon-size { duration: 150ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+    animate foreground { duration: 170ms; enabled: Appearance.motion-enabled && !root.dragging; }
+
+    public function focus-label() { keyboard.focus(); }
+
+    icon := Image {
+        source: root.glyph;
+        width: root.icon-size; height: self.width;
+        x: root.show-title ? (root.width - self.width - root.label-gap - caption.width) / 2
+            : (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        colorize: root.foreground;
+    }
+    caption := Text {
+        visible: root.show-title;
+        text: root.label;
+        color: root.foreground;
+        font-size: 17px * root.scale;
+        font-weight: 500;
+        width: min(self.preferred-width, max(0px, root.width - root.icon-size - root.label-gap - 6px));
+        height: self.preferred-height;
+        x: icon.x + icon.width + root.label-gap;
+        y: (root.height - self.height) / 2;
+        overflow: elide;
+    }
+    keyboard := FocusScope {
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+export component LiquidTabBar inherits Rectangle {
+    in property <int> selected-index: 0;
+    in property <float> scale: 1;
+    callback selected(int);
+
+    out property <length> inset: 5px * root.scale;
+    private property <length> gap: 4px * root.scale;
+    private property <length> extra-width: 82px * root.scale;
+    private property <length> icon-slot: (root.width - root.extra-width - 2 * root.inset - 3 * root.gap) / 4;
+    preferred-width: 4 * 76px * root.scale + root.extra-width + 2 * root.inset + 3 * root.gap;
+    private property <int> active-index: clamp(root.selected-index, 0, 3);
+    private property <length> expand-convert: root.title-index == 0 ? root.extra-width : 0px;
+    private property <length> expand-tools: root.title-index == 1 ? root.extra-width : 0px;
+    private property <length> expand-history: root.title-index == 2 ? root.extra-width : 0px;
+    private property <length> expand-settings: root.title-index == 3 ? root.extra-width : 0px;
+    animate expand-convert, expand-tools, expand-history, expand-settings {
+        duration: root.dragging ? 180ms : 280ms;
+        easing: ease-out; enabled: Appearance.motion-enabled;
+    }
+    private property <[length]> expansion: [root.expand-convert, root.expand-tools, root.expand-history, root.expand-settings];
+    // Animate the preview without moving the hit boundaries under a captured pointer.
+    private property <[length]> held-expansion: [0px, 0px, 0px, 0px];
+    private property <[length]> hit-expansion: root.pointer-held ? root.held-expansion : root.expansion;
+
+    private property <bool> pointer-held: false;
+    private property <bool> grabbed: false;
+    private property <bool> dragging: false;
+    private property <length> press-x;
+    private property <int> press-index;
+    private property <int> hover-index: root.index-at(gesture.mouse-x);
+    private property <int> preview-index;
+    private property <int> title-index: root.dragging ? root.preview-index : root.active-index;
+    private property <length> pill-span: root.icon-slot + root.extra-width;
+    private property <length> target-center: root.inset + root.title-index * (root.icon-slot + root.gap) + root.pill-span / 2;
+    private property <length> position: root.target-center;
+    private property <length> trailing-position: root.target-center;
+
+    pure function tab-width(index: int) -> length {
+        return root.icon-slot + root.expansion[index];
+    }
+    pure function tab-start(index: int, hit-test: bool) -> length {
+        let widths = hit-test ? root.hit-expansion : root.expansion;
+        return root.inset + index * (root.icon-slot + root.gap)
+            + (index > 0 ? widths[0] : 0px)
+            + (index > 1 ? widths[1] : 0px)
+            + (index > 2 ? widths[2] : 0px);
+    }
+    pure function tab-center(index: int) -> length {
+        return root.tab-start(index, false) + root.tab-width(index) / 2;
+    }
+    pure function index-at(x: length) -> int {
+        return x < root.tab-start(1, true) - root.gap / 2 ? 0
+            : x < root.tab-start(2, true) - root.gap / 2 ? 1
+            : x < root.tab-start(3, true) - root.gap / 2 ? 2 : 3;
+    }
+
+    function focus-tab(index: int) {
+        if index == 0 { convert-label.focus-label(); }
+        else if index == 1 { tools-label.focus-label(); }
+        else if index == 2 { history-label.focus-label(); }
+        else { settings-label.focus-label(); }
+    }
+
+    function activate-tab(index: int) {
+        if root.pointer-held { return; }
+        pill-motion.tap();
+        root.selected(index);
+    }
+
+    function begin-pointer(x: length, y: length) {
+        pill-motion.press();
+        root.held-expansion = [root.expand-convert, root.expand-tools, root.expand-history, root.expand-settings];
+        root.pointer-held = true;
+        root.press-x = x;
+        root.press-index = root.index-at(x);
+        root.grabbed = x >= pill.x && x <= pill.x + pill.width && y >= pill.y && y <= pill.y + pill.height;
+        root.focus-tab(root.press-index);
+    }
+
+    function move-pointer(x: length) {
+        if root.grabbed && (root.dragging || abs(x - root.press-x) >= 5px) {
+            root.preview-index = root.index-at(x);
+            root.dragging = true;
+        }
+    }
+
+    function finish-pointer(x: length, y: length) {
+        pill-motion.release();
+        let destination = root.index-at(x);
+        if root.dragging || (root.pointer-held && destination == root.press-index
+            && x >= 0px && x <= root.width && y >= 0px && y <= root.height) {
+            root.selected(destination);
+            root.focus-tab(destination);
+        }
+        root.dragging = false;
+        root.grabbed = false;
+        root.pointer-held = false;
+    }
+
+    // Keep the spring in motion when the drag moves to a different tab.
+    private property <length> drag-lift: Appearance.motion-enabled && root.dragging ? 2px * root.scale : 0px;
+    private property <length> stretch: Appearance.motion-enabled
+        ? min(abs(root.position - root.trailing-position) * 0.30, root.pill-span * 0.20) : 0px;
+    animate drag-lift { duration: 150ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+    animate position { duration: root.dragging ? 220ms : 350ms; easing: root.dragging ? spring(0.62) : spring(0.42); enabled: Appearance.motion-enabled; }
+    animate trailing-position { duration: root.dragging ? 270ms : 445ms; easing: root.dragging ? spring(0.55) : spring(0.25); enabled: Appearance.motion-enabled; }
+
+    border-radius: self.height / 2;
+    GlassSurface {
+        border-radius: root.border-radius;
+        clip-optics: true;
+    }
+
+    pill := Rectangle {
+        transform-origin: {x: self.width / 2, y: self.height / 2};
+        transform-scale-x: 100% * pill-motion.factor;
+        transform-scale-y: 100% * pill-motion.factor;
+        // Keep the glass inside its rail, including on the two end tabs.
+        x: clamp(root.position - self.width / 2, 3px * root.scale, root.width - self.width - 3px * root.scale);
+        width: root.pill-span + root.stretch;
+        height: root.height - 2 * root.inset - root.stretch * 0.16 + root.drag-lift;
+        y: (root.height - self.height) / 2;
+        border-radius: self.height / 2;
+        GlassSurface {
+            border-radius: pill.border-radius;
+            tint: GlassPalette.lens;
+            rim: GlassPalette.lens-rim;
+            flat-fill: #3a3a3a;
+            flat-rim: #666666;
+            bend: root.dragging ? 27 : 21;
+            haze: 0.28;
+            highlight: root.dragging ? 0.62 : gesture.has-hover ? 0.44 : 0.26;
+            focus-x: Appearance.motion-enabled && gesture.has-hover ? clamp((gesture.mouse-x - pill.x) / pill.width, 0.12, 0.88) : 0.34;
+            animate highlight { duration: 170ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+            animate focus-x { duration: 145ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+        }
+        pill-motion := PressSpring { }
+    }
+
+    private property <[string]> titles: ["Convert", "Tools", "History", "Settings"];
+
+    convert-label := TabLabel {
+        x: root.tab-start(0, false); width: root.tab-width(0);
+        label: root.titles[0]; glyph: @image-url("assets/convert.svg");
+        selected: root.active-index == 0; scale: root.scale;
+        show-title: root.title-index == 0;
+        hovered: gesture.has-hover && root.hover-index == 0;
+        pressed: root.pointer-held && root.press-index == 0;
+        dragging: root.dragging;
+        activated => { root.activate-tab(0); }
+    }
+    tools-label := TabLabel {
+        x: root.tab-start(1, false); width: root.tab-width(1);
+        label: root.titles[1]; glyph: @image-url("assets/sliders.svg");
+        selected: root.active-index == 1; scale: root.scale;
+        show-title: root.title-index == 1;
+        hovered: gesture.has-hover && root.hover-index == 1;
+        pressed: root.pointer-held && root.press-index == 1;
+        dragging: root.dragging;
+        activated => { root.activate-tab(1); }
+    }
+    history-label := TabLabel {
+        x: root.tab-start(2, false); width: root.tab-width(2);
+        label: root.titles[2]; glyph: @image-url("assets/clock.svg");
+        selected: root.active-index == 2; scale: root.scale;
+        show-title: root.title-index == 2;
+        hovered: gesture.has-hover && root.hover-index == 2;
+        pressed: root.pointer-held && root.press-index == 2;
+        dragging: root.dragging;
+        activated => { root.activate-tab(2); }
+    }
+    settings-label := TabLabel {
+        x: root.tab-start(3, false); width: root.tab-width(3);
+        label: root.titles[3]; glyph: @image-url("assets/settings.svg");
+        selected: root.active-index == 3; scale: root.scale;
+        show-title: root.title-index == 3;
+        hovered: gesture.has-hover && root.hover-index == 3;
+        pressed: root.pointer-held && root.press-index == 3;
+        dragging: root.dragging;
+        activated => { root.activate-tab(3); }
+    }
+
+    // One stationary hit area keeps pointer capture across tabs and rail edges.
+    // Keyboard and accessibility activation remain on the individual labels.
+    gesture := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == down && event.button == left {
+                root.begin-pointer(self.mouse-x, self.mouse-y);
+            } else if event.kind == move && self.pressed {
+                root.move-pointer(self.mouse-x);
+            } else if event.kind == up && event.button == left {
+                root.finish-pointer(self.mouse-x, self.mouse-y);
+            } else if event.kind == cancel {
+                pill-motion.release();
+                root.dragging = false;
+                root.grabbed = false;
+                root.pointer-held = false;
+            }
+        }
+    }
+
+    private property <int> focused-index: convert-label.focused ? 0 : tools-label.focused ? 1
+        : history-label.focused ? 2 : settings-label.focused ? 3 : -1;
+    private property <int> pending-hint: !root.pointer-held && gesture.has-hover && root.hover-index != root.active-index
+        ? root.hover-index : -1;
+    private property <int> hover-hint: -1;
+    private property <int> hint-index: root.pointer-held ? -1
+        : root.hover-hint >= 0 ? root.hover-hint
+        : root.focused-index != root.active-index ? root.focused-index : -1;
+    changed pending-hint => {
+        root.hover-hint = -1;
+        hint-delay.stop();
+        if root.pending-hint >= 0 { hint-delay.start(); }
+    }
+    hint-delay := Timer {
+        interval: 450ms;
+        running: false;
+        triggered => { root.hover-hint = root.pending-hint; self.stop(); }
+    }
+    if root.hint-index >= 0 : Rectangle {
+        x: clamp(root.tab-center(root.hint-index) - self.width / 2, 0px, root.width - self.width);
+        y: -self.height - 6px;
+        width: hint.preferred-width + 20px; height: 24px;
+        border-radius: 7px; border-width: 1px; border-color: #ffffff35;
+        background: #232326;
+        hint := Text {
+            text: root.titles[root.hint-index];
+            font-size: 13px; color: #ededee;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+}

@@ -1,0 +1,199 @@
+import { GlassPalette, GlassSurface } from "glass-palette.slint";
+import { Appearance } from "appearance-model.slint";
+
+export struct DropdownWindowSize { width: length, height: length }
+
+// Decorative underlay shared by the scrollable choices and the optional fixed footer.
+export component DropdownHover inherits Rectangle {
+    in property <int> option-count;
+    in property <length> row-height;
+    in property <length> viewport-height;
+    in property <length> scroll-offset;
+    in property <length> footer-y: -1px;
+    private property <int> pointer-index: -1;
+    private property <int> keyboard-index: -1;
+    private property <int> last-index: -1;
+    private property <float> highlight-opacity: root.pointer-index >= 0 || root.keyboard-index >= 0 ? 1 : 0;
+    private property <length> highlight-y: root.footer-y >= 0px && root.last-index == root.option-count
+        ? root.footer-y
+        : clamp(root.last-index * root.row-height + root.scroll-offset, 0px, max(0px, root.viewport-height - root.row-height));
+
+    height: root.footer-y >= 0px ? root.footer-y + root.row-height : root.viewport-height;
+    clip: true;
+    animate highlight-opacity { duration: 115ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+    animate highlight-y { duration: 170ms; easing: spring(0.23); enabled: Appearance.motion-enabled && root.highlight-opacity > 0.02; }
+
+    public function pointer-row(index: int, hovered: bool) {
+        if hovered {
+            root.keyboard-index = -1;
+            root.pointer-index = index;
+            root.last-index = index;
+        } else if root.pointer-index == index {
+            root.pointer-index = -1;
+        }
+    }
+
+    public function keyboard-row(index: int) {
+        root.pointer-index = -1;
+        root.keyboard-index = index;
+        root.last-index = index;
+    }
+
+    Rectangle {
+        x: 0px; y: root.highlight-y;
+        width: parent.width; height: root.row-height - 1px;
+        border-radius: 8px;
+        opacity: root.highlight-opacity;
+        background: GlassPalette.dropdown-hover;
+    }
+}
+
+component DropdownScrollEdge inherits Rectangle {
+    in property <bool> upper-edge;
+    in property <bool> has-more;
+    in property <length> edge-padding;
+
+    private property <float> hint-opacity: root.has-more ? 1 : 0;
+    animate hint-opacity { duration: 130ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+
+    Rectangle {
+        opacity: root.hint-opacity;
+        background: root.upper-edge
+            ? @linear-gradient(180deg, #191919ed 0%, #191919c4 32%, #19191900 100%)
+            : @linear-gradient(0deg, #191919ed 0%, #191919c4 32%, #19191900 100%);
+    }
+
+    Image {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.upper-edge ? root.edge-padding : root.height - self.height - root.edge-padding) / 1px) * 1px;
+        width: 17px; height: 17px;
+        visible: root.hint-opacity > 0.003;
+        colorize: #dedede.with-alpha(0.82 * root.hint-opacity);
+        source: @image-url("assets/chevron.svg");
+        transform-rotation: root.upper-edge ? 180deg : 0deg;
+        transform-origin: {x: self.width / 2, y: self.height / 2};
+    }
+}
+
+// Draw above the rows without changing the scroll area or intercepting its input.
+export component DropdownScrollHints inherits Rectangle {
+    in property <length> viewport-height;
+    in property <length> content-height;
+    in property <length> scroll-offset;
+    in property <length> top-padding;
+    in property <length> bottom-padding;
+    out property <bool> more-below: root.content-height + root.scroll-offset > root.viewport-height + 0.5px;
+    private property <length> edge-height: min(26px, root.viewport-height / 2);
+
+    DropdownScrollEdge {
+        x: 0px; y: 0px; width: root.width; height: root.edge-height + root.top-padding;
+        upper-edge: true;
+        edge-padding: root.top-padding;
+        has-more: root.scroll-offset < -0.5px;
+    }
+    DropdownScrollEdge {
+        x: 0px; y: root.height - self.height; width: root.width; height: root.edge-height + root.bottom-padding;
+        upper-edge: false;
+        edge-padding: root.bottom-padding;
+        has-more: root.more-below;
+    }
+}
+
+export component DropdownPopup inherits PopupWindow {
+    in property <DropdownWindowSize> window-size;
+    in property <{x: length, y: length, width: length, height: length}> anchor;
+    in property <length> bottom-limit;
+    in property <length> menu-height;
+    in property <length> menu-radius: 12px;
+    in property <bool> static-surface: false;
+    callback dismissed();
+
+    out property <bool> closing: false;
+    private property <length> menu-width: root.anchor.width;
+    private property <bool> expanded: false;
+    private property <length> room-above: root.anchor.y - 7px;
+    private property <length> room-below: root.bottom-limit - root.anchor.y - root.anchor.height - 7px;
+    private property <bool> opens-below: root.room-below >= root.menu-height || root.room-below >= root.room-above;
+    private property <length> menu-x: clamp(root.anchor.x, 0px, max(0px, root.width - root.menu-width));
+    private property <length> menu-y: clamp(root.opens-below ? root.anchor.y + root.anchor.height + 7px : root.room-above - root.menu-height,
+        0px, max(0px, root.height - root.menu-height));
+    private property <float> motion: root.expanded || !Appearance.motion-enabled ? 1 : 0;
+    private property <float> fade: root.expanded || !Appearance.motion-enabled ? 1 : 0;
+
+    // Cover the window so a click outside can dismiss the animated panel.
+    x: -root.anchor.x; y: -root.anchor.y;
+    width: root.window-size.width; height: root.window-size.height;
+    close-policy: no-auto-close;
+
+    animate motion {
+        duration: root.expanded ? 190ms : 140ms;
+        easing: root.expanded ? spring(0.38) : ease-out;
+        enabled: Appearance.motion-enabled;
+    }
+    animate fade { duration: root.expanded ? 115ms : 130ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+
+    public function dismiss() {
+        if !root.closing {
+            root.closing = true;
+            reveal.stop();
+            root.expanded = false;
+            if Appearance.motion-enabled { hide.start(); }
+            else { root.dismissed(); }
+        }
+    }
+
+    reveal := Timer {
+        interval: 16ms;
+        running: Appearance.motion-enabled;
+        triggered => { self.stop(); root.expanded = true; }
+    }
+    hide := Timer {
+        interval: 145ms;
+        running: false;
+        triggered => { self.stop(); root.dismissed(); }
+    }
+
+    TouchArea {
+        pointer-event(event) => {
+            if event.kind == down && (self.mouse-x < root.menu-x || self.mouse-x >= root.menu-x + root.menu-width
+                || self.mouse-y < root.menu-y || self.mouse-y >= root.menu-y + root.menu-height) {
+                root.dismiss();
+            }
+        }
+        scroll-event(_) => { return accept; }
+    }
+
+    Rectangle {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: root.menu-width; height: root.menu-height;
+        opacity: root.fade;
+
+        // Only the glass moves. Keep the text and hit areas at native scale.
+        if !root.static-surface : GlassSurface {
+            y: (root.opens-below ? -5px : 5px) * (1 - root.motion);
+            width: parent.width; height: parent.height;
+            transform-origin: {x: self.width - 22px, y: root.opens-below ? 0px : self.height};
+            transform-scale-y: 100% * (0.93 + 0.07 * root.motion);
+            border-radius: root.menu-radius;
+            clip-optics: true;
+            tint: GlassPalette.menu;
+            bend: 17; haze: 0.9;
+            highlight: 0.14;
+        }
+        if root.static-surface : Rectangle {
+            border-radius: root.menu-radius;
+            border-width: 1px;
+            border-color: #585858;
+            background: @linear-gradient(180deg, #292929, #202020);
+        }
+
+        Rectangle {
+            border-radius: root.menu-radius;
+            clip: true;
+            @children
+        }
+    }
+
+    if root.closing : TouchArea { scroll-event(_) => { return accept; } }
+}

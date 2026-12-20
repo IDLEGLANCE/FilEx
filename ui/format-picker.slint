@@ -1,0 +1,160 @@
+import { Appearance } from "appearance-model.slint";
+import { GlassButton } from "components.slint";
+import { DropdownHover, DropdownPopup, DropdownScrollHints, DropdownWindowSize } from "dropdown-popup.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export struct FormatOption { id: string, label: string, name: string, codec: string }
+export struct FormatGroup { label: string, count: int, options: [FormatOption], target: FormatOption }
+
+component FormatMenuRow inherits GlassButton {
+    in property <string> name;
+    in property <string> codec;
+    icon-only: true;
+    show-glyph: false;
+    quiet: true;
+    menu-selection: true;
+    border-radius: 8px;
+
+    Text {
+        x: 14px; width: parent.width - self.x - (root.codec == "" ? 10px : 72px);
+        height: parent.height;
+        text: root.name;
+        color: #e4e6e7; font-size: 14px;
+        vertical-alignment: center; overflow: elide;
+    }
+    if root.codec != "" : Text {
+        x: parent.width - 72px; width: 60px; height: parent.height;
+        text: root.codec;
+        color: #a7abad; font-size: 13px;
+        vertical-alignment: center; horizontal-alignment: right;
+    }
+}
+
+export component FormatPicker inherits GlassButton {
+    in property <[FormatOption]> options;
+    in property <DropdownWindowSize> dropdown-window-size;
+    in property <length> menu-bottom-limit;
+    in property <FormatOption> target;
+    in property <string> inherited-label;
+    in property <bool> using-inherited-format;
+    callback chosen(string);
+    private property <int> highlighted: -1;
+    private property <int> pending-index: -1;
+    private property <bool> has-inherited-option: root.inherited-label != "";
+    private property <int> entry-count: root.options.length + (root.has-inherited-option ? 1 : 0);
+    private property <length> row-height: 31px;
+    private property <length> options-height: root.options.length * root.row-height;
+    private property <length> visible-options-height: min(root.options-height, 6 * root.row-height);
+    private property <length> menu-height: 12px + root.visible-options-height
+        + (root.has-inherited-option ? root.row-height + 7px : 0px);
+
+    prefix: "Format";
+    label: root.target.label;
+    glyph: @image-url("assets/convert.svg");
+    dropdown: true;
+    accessible-label: "Output format: " + root.label;
+    clicked => {
+        if root.options.length > 0 && !formats.is-open {
+            root.highlighted = -1;
+            root.pending-index = -1;
+            formats.show();
+        }
+    }
+
+    function select-option(index: int) {
+        if root.has-inherited-option && index == root.options.length {
+            root.chosen("");
+            return;
+        }
+        if index >= 0 && index < root.options.length {
+            let id = root.options[index].id;
+            root.chosen(id);
+        }
+    }
+
+    formats := DropdownPopup {
+        window-size: root.dropdown-window-size;
+        anchor: {x: root.absolute-position.x, y: root.absolute-position.y, width: root.width, height: root.height};
+        bottom-limit: root.menu-bottom-limit;
+        menu-height: root.menu-height;
+        forward-focus: menu-focus;
+        dismissed => {
+            let index = root.pending-index;
+            formats.close();
+            root.select-option(index);
+        }
+
+        menu-focus := FocusScope {
+            function move-highlight(index: int) {
+                root.highlighted = clamp(index, 0, root.entry-count - 1);
+                if root.highlighted < root.options.length {
+                    let row-top = root.highlighted * root.row-height;
+                    let offset = clamp(choices.content-y, -row-top, choices.height - row-top - root.row-height);
+                    choices.content-y = clamp(offset, choices.height - root.options-height, 0px);
+                }
+                hover-surface.keyboard-row(root.highlighted);
+            }
+
+            key-pressed(event) => {
+                if formats.closing { return accept; }
+                if event.text == Key.Escape { formats.dismiss(); return accept; }
+                if event.text == Key.UpArrow { self.move-highlight(root.highlighted - 1); return accept; }
+                if event.text == Key.DownArrow { self.move-highlight(root.highlighted + 1); return accept; }
+                if event.text == Key.Home { self.move-highlight(0); return accept; }
+                if event.text == Key.End { self.move-highlight(root.entry-count - 1); return accept; }
+                if event.text == "\n" {
+                    root.pending-index = root.highlighted;
+                    formats.dismiss();
+                    return accept;
+                }
+                return reject;
+            }
+            Rectangle {
+                hover-surface := DropdownHover {
+                    x: choices.x; y: choices.y; width: choices.width;
+                    row-height: root.row-height; option-count: root.options.length;
+                    viewport-height: choices.height; scroll-offset: choices.content-y;
+                    footer-y: root.has-inherited-option ? choices.height + 7px : -1px;
+                }
+                choices := ScrollView {
+                    x: 3px; y: 6px; width: parent.width - 6px;
+                    height: root.visible-options-height;
+                    horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                    vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+                    content-width: self.width; content-height: root.options-height;
+                    for option[index] in root.options : FormatMenuRow {
+                        x: 0px; y: index * root.row-height;
+                        width: choices.width;
+                        height: root.row-height - 1px;
+                        label: option.label; name: option.name; codec: option.codec; scale: root.scale;
+                        selected: !root.using-inherited-format && option.id == root.target.id;
+                        changed hovered => { hover-surface.pointer-row(index, self.hovered); }
+                        clicked => { if !formats.closing { root.pending-index = index; formats.dismiss(); } }
+                    }
+                }
+                scroll-hints := DropdownScrollHints {
+                    x: 0px; y: 0px; width: parent.width;
+                    height: root.has-inherited-option ? choices.y + choices.height + 7px : parent.height;
+                    viewport-height: root.visible-options-height;
+                    top-padding: choices.y; bottom-padding: self.height - choices.y - self.viewport-height;
+                    content-height: choices.content-height; scroll-offset: choices.content-y;
+                }
+                if root.has-inherited-option : Rectangle {
+                    x: 11px; y: choices.y + choices.height + 3px;
+                    width: parent.width - 22px; height: 1px;
+                    background: #ffffff18;
+                    opacity: scroll-hints.more-below ? 0 : 1;
+                    animate opacity { duration: 130ms; easing: ease-out; enabled: Appearance.motion-enabled; }
+                }
+                if root.has-inherited-option : FormatMenuRow {
+                    x: 3px; y: choices.y + choices.height + 7px;
+                    width: parent.width - 6px; height: root.row-height - 1px;
+                    label: root.inherited-label; name: root.inherited-label;
+                    scale: root.scale; selected: root.using-inherited-format;
+                    changed hovered => { hover-surface.pointer-row(root.options.length, self.hovered); }
+                    clicked => { if !formats.closing { root.pending-index = root.options.length; formats.dismiss(); } }
+                }
+            }
+        }
+    }
+}
